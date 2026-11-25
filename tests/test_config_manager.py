@@ -259,7 +259,9 @@ paths:
             self.assertIsNotNone(case.pPyFlowline)
             self.assertGreater(len(case.aBasin), 0)
             self.assertTrue(
-                case.pPyFlowline.aBasin[0].sWorkspace_output_basin.startswith(case.sWorkspace_output_pyflowline)
+                case.pPyFlowline.aBasin[0].sWorkspace_output_basin.startswith(
+                    case.sWorkspace_output_pyflowline
+                )
             )
             self.assertTrue(
                 case.aBasin[0].sWorkspace_output_basin.startswith(
@@ -341,6 +343,39 @@ paths:
         case = create_workflow(spec_dict)
         self.assertEqual(case.iFlag_force_watershed_boundary, 1)
         self.assertEqual(case.pPyFlowline.iFlag_force_watershed_boundary, 1)
+
+    def test_run_jigsaw_flag(self):
+        # Test compile_workflow with run_jigsaw flag
+        spec_dict = {
+            "workflow": {"mesh_type": "mpas"},
+            "flags": {"run_jigsaw": True},
+        }
+        cfg = compile_workflow(spec_dict)
+        self.assertEqual(cfg["iFlag_run_jigsaw"], 1)
+
+        # Test compile_workflow with explicit iFlag_run_jigsaw
+        spec_dict2 = {
+            "workflow": {"mesh_type": "mpas"},
+            "flags": {"iFlag_run_jigsaw": 1},
+        }
+        cfg2 = compile_workflow(spec_dict2)
+        self.assertEqual(cfg2["iFlag_run_jigsaw"], 1)
+
+        # Test create_workflow propagates flag to both hexwatershedcase and pyflowline
+        case = create_workflow(spec_dict)
+        self.assertEqual(case.iFlag_run_jigsaw, 1)
+        self.assertEqual(case.pPyFlowline.iFlag_run_jigsaw, 1)
+
+        # Test huanghe MPAS configuration file has run_jigsaw flag enabled
+        huanghe_yaml = (
+            Path(__file__).parent.parent
+            / "examples"
+            / "huanghe"
+            / "pyhexwatershed_huanghe_mpas.yaml"
+        )
+        self.assertTrue(huanghe_yaml.exists())
+        config_hh = load_workflow_config(huanghe_yaml)
+        self.assertEqual(config_hh.get("iFlag_run_jigsaw"), 1)
 
 
 if __name__ == "__main__":

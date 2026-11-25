@@ -17,7 +17,7 @@
     disconnected: 0                             # Preserve disconnected reaches
   paths:
     flowline_filter:
-      Darwin: /Users/changliao/scratch/earthmesh/huanghe/river_network/3.00E+03_6.40E+09/cropped_river_network_simplified_3.00E+03_6.40E+09.geojson
+      Darwin: /Users/changliao/scratch/04model/earthmesh/huanghe/river_network/3.00E+03_6.40E+09/cropped_river_network_simplified_3.00E+03_6.40E+09.geojson
       Linux: /public/home/liaochang/data/hexwatershed/huanghe/vector/river_network/cropped_river_network.shp
       default: ./cropped_river_network.shp
     flowline_raw:

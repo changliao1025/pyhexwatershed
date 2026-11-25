@@ -73,11 +73,22 @@ def export_json_to_geojson_polygon(
             pFeature.SetGeometry(pPolygon)
             pFeature.SetField("cellid", lCellID)
             for k in range(nField_out):
+                var_key = aVariable_json_in[k]
+                if var_key in pcell:
+                    raw_val = pcell[var_key]
+                elif (
+                    var_key in ("dElevation_profile", "dElevation_profile0")
+                    and "aElevation_profile" in pcell
+                ):
+                    raw_val = pcell["aElevation_profile"][0]
+                else:
+                    raw_val = pcell[var_key]
+
                 iDataType = aVariable_type_out[k]
                 if iDataType == 1:
-                    dValue = int(pcell[aVariable_json_in[k]])
+                    dValue = int(raw_val)
                 else:
-                    dValue = float(pcell[aVariable_json_in[k]])
+                    dValue = float(raw_val)
 
                 pFeature.SetField(aVariable_geojson_out[k], dValue)
 
@@ -115,7 +126,17 @@ def process_cell(index, pcell, aVariable_json_in, aVariable_geojson_out, aVariab
     if aVariable_geojson_out is not None:
         for k in range(len(aVariable_geojson_out)):
             field_name = aVariable_geojson_out[k]
-            field_value = pcell[aVariable_json_in[k]]
+            var_key = aVariable_json_in[k]
+            if var_key in pcell:
+                field_value = pcell[var_key]
+            elif (
+                var_key in ("dElevation_profile", "dElevation_profile0")
+                and "aElevation_profile" in pcell
+            ):
+                field_value = pcell["aElevation_profile"][0]
+            else:
+                field_value = pcell[var_key]
+
             if aVariable_type_out[k] == 1:
                 feature_data["fields"][field_name] = int(field_value)
             else:
@@ -173,7 +194,12 @@ def export_json_to_geojson_polygon_parallel(
         with ThreadPoolExecutor() as executor:
             futures = {
                 executor.submit(
-                    process_cell, i, data[i], aVariable_json_in, aVariable_geojson_out, aVariable_type_out
+                    process_cell,
+                    i,
+                    data[i],
+                    aVariable_json_in,
+                    aVariable_geojson_out,
+                    aVariable_type_out,
                 ): i
                 for i in range(ncell)
             }

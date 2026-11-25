@@ -137,6 +137,7 @@ class hexwatershedcase:
     iFlag_create_mesh = 1
     iFlag_mesh_boundary = 0
     iFlag_force_watershed_boundary = 0
+    iFlag_run_jigsaw = 0
     iFlag_simplification = 0
     iFlag_intersect = 0
     iFlag_merge_reach = 1
@@ -161,6 +162,8 @@ class hexwatershedcase:
     sFilename_mesh = ""
     sFilename_mesh_info = ""
     sFilename_mesh_boundary = ""
+    sFilename_jigsaw_mesh_netcdf = ""
+    sFilename_jigsaw_configuration = ""
     sFilename_flowline_info = ""
     sFilename_basins = ""
     sFilename_hexwatershed_bin = ""
@@ -186,6 +189,7 @@ class hexwatershedcase:
     sWorkspace_input = ""
     sWorkspace_output_pyflowline = ""
     sWorkspace_output_hexwatershed = ""
+    sWorkspace_output_jigsaw = ""
     sWorkspace_model_region = ""  # is this variable used?
     aBasin: list = []
 
@@ -296,6 +300,11 @@ class hexwatershedcase:
         else:
             self.iFlag_force_watershed_boundary = 0
 
+        if "iFlag_run_jigsaw" in aConfig_in:
+            self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
+        else:
+            self.iFlag_run_jigsaw = 0
+
         if "iFlag_user_provided_binary" in aConfig_in:
             self.iFlag_user_provided_binary = int(aConfig_in["iFlag_user_provided_binary"])
         else:
@@ -323,6 +332,12 @@ class hexwatershedcase:
 
         if "sFilename_mesh_netcdf" in aConfig_in:
             self.sFilename_mesh_netcdf = aConfig_in["sFilename_mesh_netcdf"]
+
+        if "sFilename_jigsaw_mesh_netcdf" in aConfig_in:
+            self.sFilename_jigsaw_mesh_netcdf = aConfig_in["sFilename_jigsaw_mesh_netcdf"]
+
+        if "sFilename_jigsaw_configuration" in aConfig_in:
+            self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
 
         if "sFilename_mesh_boundary" in aConfig_in:
             self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]
@@ -455,6 +470,9 @@ class hexwatershedcase:
         sPath = str(Path(self.sWorkspace_output) / "pyflowline")
         self.sWorkspace_output_pyflowline = sPath
         Path(sPath).mkdir(parents=True, exist_ok=True)
+
+        sPath = str(Path(self.sWorkspace_output) / "jigsaw")
+        self.sWorkspace_output_jigsaw = sPath
 
         self.sFilename_mesh = os.path.join(
             str(Path(self.sWorkspace_output_pyflowline)), sMesh_type + ".geojson"
@@ -672,6 +690,11 @@ class hexwatershedcase:
         print("Started running pyflowline")
         ptimer.start()
         aCell_out = self.pPyFlowline.pyflowline_run()
+        if (
+            hasattr(self.pPyFlowline, "sFilename_mpas_mesh_netcdf")
+            and self.pPyFlowline.sFilename_mpas_mesh_netcdf
+        ):
+            self.sFilename_mesh_netcdf = self.pPyFlowline.sFilename_mpas_mesh_netcdf
         ptimer.stop()
         sys.stdout.flush()
         return aCell_out

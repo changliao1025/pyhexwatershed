@@ -138,6 +138,7 @@ DEFAULT_HEXWATERSHED_CONFIG: dict[str, Any] = {
     "iFlag_user_provided_binary": 0,
     "iFlag_slurm": 0,
     "iFlag_rotation": 0,
+    "iFlag_run_jigsaw": 0,
     "iFlag_save_elevation": 1,
     "iFlag_use_shapefile_extent": 0,
     "nOutlet": 1,
@@ -172,6 +173,8 @@ DEFAULT_HEXWATERSHED_CONFIG: dict[str, Any] = {
     "sFilename_dem": "",
     "sFilename_mesh_netcdf": "",
     "sFilename_mesh_boundary": "",
+    "sFilename_jigsaw_mesh_netcdf": "",
+    "sFilename_jigsaw_configuration": "",
     "sFilename_basins": "",
     "sFilename_hexwatershed": "hexwatershed",
     "sFilename_hexwatershed_bin": "",
@@ -412,6 +415,7 @@ class WorkflowSpec:
         paths: dict[str, Any] | None = None,
         flags: dict[str, Any] | None = None,
         basins: list[dict[str, Any]] | None = None,
+        jigsaw: dict[str, Any] | None = None,
     ):
         self.mesh_type = str(mesh_type).lower()
         self.case_index = int(case_index)
@@ -423,6 +427,7 @@ class WorkflowSpec:
         self.paths = dict(paths or {})
         self.flags = dict(flags or {})
         self.basins = list(basins or [])
+        self.jigsaw = dict(jigsaw or {})
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WorkflowSpec:
@@ -438,10 +443,11 @@ class WorkflowSpec:
             paths=data.get("paths", {}),
             flags=data.get("flags", {}),
             basins=data.get("basins", []),
+            jigsaw=data.get("jigsaw", {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        res = {
             "workflow": {
                 "mesh_type": self.mesh_type,
                 "case_index": self.case_index,
@@ -455,6 +461,9 @@ class WorkflowSpec:
             "flags": self.flags,
             "basins": self.basins,
         }
+        if self.jigsaw:
+            res["jigsaw"] = self.jigsaw
+        return res
 
 
 def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str, Any]:
@@ -590,10 +599,16 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "user_provided_binary": "iFlag_user_provided_binary",
             "slurm": "iFlag_slurm",
             "use_shapefile_extent": "iFlag_use_shapefile_extent",
+            "run_jigsaw": "iFlag_run_jigsaw",
+            "iFlag_run_jigsaw": "iFlag_run_jigsaw",
         }
         for flag_k, native_k in flag_map.items():
             if flag_k in flags and flags[flag_k] is not None:
                 native[native_k] = int(flags[flag_k])
+
+        for k, v in flags.items():
+            if k.startswith("iFlag_") and v is not None:
+                native[k] = int(v)
 
     # Section 5: paths
     paths = raw.get("paths", {})
@@ -607,6 +622,9 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "spatial_reference": "sFilename_spatial_reference",
             "dem": "sFilename_dem",
             "mesh_netcdf": "sFilename_mesh_netcdf",
+            "mpas_mesh_netcdf": "sFilename_mesh_netcdf",
+            "jigsaw_mesh_netcdf": "sFilename_jigsaw_mesh_netcdf",
+            "jigsaw_configuration": "sFilename_jigsaw_configuration",
             "mesh_boundary": "sFilename_mesh_boundary",
             "basins": "sFilename_basins",
             "hexwatershed": "sFilename_hexwatershed",
@@ -648,6 +666,12 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             native["nOutlet"] = len(compiled_basins)
             if len(compiled_basins) > 1:
                 native["iFlag_multiple_outlet"] = 1
+
+    # Section 7: jigsaw
+    jigsaw = raw.get("jigsaw")
+    if isinstance(jigsaw, dict) and jigsaw:
+        native["jigsaw"] = jigsaw
+        native["iFlag_run_jigsaw"] = 1
 
     # Date normalization
     if not native.get("sDate"):
@@ -784,6 +808,7 @@ def pyhexwatershed_read_configuration_file(
     iFlag_elevation_profile_in: int | None = None,
     iFlag_use_mesh_dem_in: int | None = None,
     iFlag_force_watershed_boundary_in: int | None = None,
+    iFlag_run_jigsaw_in: int | None = None,
     iResolution_index_in: int | None = None,
     dResolution_degree_in: float | None = None,
     dResolution_meter_in: float | None = None,
@@ -829,6 +854,8 @@ def pyhexwatershed_read_configuration_file(
         aConfig["iFlag_use_mesh_dem"] = int(iFlag_use_mesh_dem_in)
     if iFlag_force_watershed_boundary_in is not None:
         aConfig["iFlag_force_watershed_boundary"] = int(iFlag_force_watershed_boundary_in)
+    if iFlag_run_jigsaw_in is not None:
+        aConfig["iFlag_run_jigsaw"] = int(iFlag_run_jigsaw_in)
     if iResolution_index_in is not None:
         aConfig["iResolution_index"] = int(iResolution_index_in)
     if dResolution_degree_in is not None:
@@ -857,6 +884,8 @@ def pyhexwatershed_read_configuration_file(
         "workspace_output": "sWorkspace_output",
         "workspace_input": "sWorkspace_input",
         "force_watershed_boundary": "iFlag_force_watershed_boundary",
+        "run_jigsaw": "iFlag_run_jigsaw",
+        "iFlag_run_jigsaw": "iFlag_run_jigsaw",
     }
     for k, v in kwargs.items():
         if v is not None:
@@ -883,6 +912,7 @@ def pyhexwatershed_read_configuration_file(
     )
 
     oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
+    oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
     oPyhexwatershed.pPyFlowline = oPyflowline
     oPyhexwatershed.aBasin.clear()
 
@@ -901,7 +931,7 @@ def pyhexwatershed_read_configuration_file(
         elif isinstance(raw_basins, dict):
             basins_data = [raw_basins]
 
-    #hexwatershed model has it own basin workspace output path
+    # hexwatershed model has it own basin workspace output path
     if basins_data:
         n_outlets = oPyhexwatershed.nOutlet if oPyhexwatershed.nOutlet > 0 else len(basins_data)
         n_basins = min(len(basins_data), n_outlets)
@@ -922,7 +952,6 @@ def pyhexwatershed_read_configuration_file(
         )
         pBasin = pybasin(dummy_basin)
         oPyhexwatershed.aBasin.append(pBasin)
-
 
     oPyflowline.nOutlet = len(oPyhexwatershed.aBasin)
 
@@ -970,10 +999,11 @@ def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs: Any) 
         sWorkspace_output_in=oPyhexwatershed.sWorkspace_output_pyflowline,
     )
     oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
+    oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
     oPyhexwatershed.pPyFlowline = oPyflowline
     oPyhexwatershed.aBasin.clear()
 
-    #hexwatershed model has it own basin workspace output path
+    # hexwatershed model has it own basin workspace output path
     basins_data = config.get("aBasin")
     if basins_data and isinstance(basins_data, list):
         for i, b in enumerate(basins_data):
@@ -1224,6 +1254,7 @@ def create_model_configuration(
                 "save_elevation": bool(kwargs.get("iFlag_save_elevation", 1)),
                 "use_mesh_dem": bool(kwargs.get("iFlag_use_mesh_dem", 0)),
                 "force_watershed_boundary": bool(kwargs.get("iFlag_force_watershed_boundary", 0)),
+                "run_jigsaw": bool(kwargs.get("iFlag_run_jigsaw", 0)),
             },
             "paths": {
                 "workspace_input": ws_in,
@@ -1345,7 +1376,9 @@ def change_json_key_value(
     _dump_config_file(data, target, fmt=fmt)
 
 
-create_pyhexwatershed_template_configuration_file = pyhexwatershed_create_template_configuration_file
+create_pyhexwatershed_template_configuration_file = (
+    pyhexwatershed_create_template_configuration_file
+)
 change_config_key_value = change_json_key_value
 change_config_keys_values = change_config_key_value
 change_json_keys_values = change_json_key_value

@@ -8,8 +8,8 @@
 workflow:
   model: pyhexwatershed                         # Model engine: pyhexwatershed
   mesh_type: mpas                               # Target mesh family: mpas
-  case_index: 5                                 # Simulation run index
-  date: "20261101"                              # Simulation date (YYYYMMDD)
+  case_index: 2                                 # Simulation run index
+  date: "20261125"                              # Simulation date (YYYYMMDD)
   job: hexwatershed                             # Job name
   region: huanghe                               # Study region name
 
@@ -50,6 +50,7 @@ flags:
   multiple_outlet: false                        # Single main basin outlet
   force_watershed_boundary: true               # Burn watershed boundary into mesh
   user_provided_binary: true                    # Use user-provided hexwatershed binary
+  run_jigsaw: true                              # Rerun JIGSAW mesh generator even if MPAS mesh NetCDF exists
 
 paths:
   workspace_input:
@@ -57,7 +58,7 @@ paths:
     Linux: /public/home/liaochang/data/hexwatershed/huanghe
     default: ./input
   workspace_output:
-    Darwin: /Users/changliao/scratch/pyhexwatershed/huanghe
+    Darwin: /Users/changliao/scratch/04model/pyhexwatershed/huanghe
     Linux: /data2/share/liaochang/04model/hexwatershed/huanghe
     default: ./output
   hexwatershed_bin:
@@ -69,7 +70,7 @@ paths:
     Linux: /public/home/liaochang/data/hexwatershed/huanghe/vector/basin_boundary/merged.geojson
     default: ./merged.geojson
   mesh_netcdf:
-    Darwin: /Users/changliao/scratch/earthmesh/huanghe/mpas20261101002/out/invert_mesh.nc
+    Darwin: /Users/changliao/scratch/04model/earthmesh/huanghe/mpas20261101002/out/invert_mesh.nc
     Linux: /data2/share/liaochang/04model/jigsaw/huanghe/mpas20261101002/out/invert_mesh.nc
     default: ./invert_mesh.nc
   dem:
