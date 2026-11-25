@@ -231,7 +231,9 @@ class hexwatershedcase:
             self.iFlag_evaluation = int(aConfig_in["iFlag_evaluation"])
 
         if "iFlag_export_individual_watershed" in aConfig_in:
-            self.iFlag_export_individual_watershed = int(aConfig_in["iFlag_export_individual_watershed"])
+            self.iFlag_export_individual_watershed = int(
+                aConfig_in["iFlag_export_individual_watershed"]
+            )
 
         if "iFlag_multiple_outlet" in aConfig_in:
             self.iFlag_multiple_outlet = int(aConfig_in["iFlag_multiple_outlet"])
@@ -714,21 +716,36 @@ class hexwatershedcase:
             pDataset_vector = ogr.Open(sFilename_preprocessed, gdal.GA_ReadOnly)
             pLayer_vector = pDataset_vector.GetLayer(0)
             aElevation = {}
+            aElevation_profile0 = {}
             try:
                 for feature in pLayer_vector:
                     lCellID = int(feature.GetField("cellid"))
                     dummy = feature.GetField(sField_name)
                     dElevation = -9999.0 if dummy is None else float(dummy)
                     aElevation[lCellID] = dElevation
+                    if self.iFlag_elevation_profile == 1:
+                        dummy_p0 = feature.GetField("elevation_profile0")
+                        if dummy_p0 is None:
+                            dummy_p0 = feature.GetField("dElevation_profile0")
+                        if dummy_p0 is not None:
+                            aElevation_profile0[lCellID] = float(dummy_p0)
             except Exception as e:
                 print(f"Error reading elevation from {sFilename_preprocessed}: {e}")
 
             pDataset_vector = None
             for idx, pCell in enumerate(aCell_in):
                 if pCell.lCellID in aElevation:
-                    pCell.dElevation_mean = aElevation[pCell.lCellID]
+                    dElev = aElevation[pCell.lCellID]
+                    pCell.dElevation_mean = dElev
+                    pCell.dz = dElev
+                    if self.iFlag_elevation_profile == 1:
+                        pCell.dElevation_profile0 = aElevation_profile0.get(pCell.lCellID, dElev)
+                        pCell.aElevation_profile = [pCell.dElevation_profile0] * 10
                 else:
                     pCell.dElevation_mean = -9999.0
+                    if self.iFlag_elevation_profile == 1:
+                        pCell.dElevation_profile0 = -9999.0
+                        pCell.aElevation_profile = [-9999.0] * 10
 
             print(f"Finished assigning preprocessed elevation in {ptimer.stop():.2f} seconds")
             return
@@ -763,7 +780,10 @@ class hexwatershedcase:
         pSpatialRef_target = dummy.get("spatialReference")
         if pSpatialRef_target is None:
             pSpatialRef_target = osr.SpatialReference()
-            pSpatialRef_target.ImportFromWkt(pProjection)
+            if pProjection:
+                pSpatialRef_target.ImportFromWkt(pProjection)
+            else:
+                pSpatialRef_target.ImportFromEPSG(4326)
         # transform = osr.CoordinateTransformation(pSrs, pSpatialRef_target)
         # get raster extent
         dX_left = dOriginX
@@ -772,42 +792,77 @@ class hexwatershedcase:
         dY_bot = dOriginY + nrow * pPixelHeight
         aCell_dict = dict()
         lCellIndex = 0
-        if iFlag_resample_method == 1:
-            # the nearest resample method
 
-            for pCell in aCell_in:
-                dX_out, dY_out = reproject_coordinates(
-                    pCell.dLongitude_center_degree,
-                    pCell.dLatitude_center_degree,
-                    pSrs,
-                    pSpatialRef_target,
-                )
-                lColumn_index = int((dX_out - dX_left) / dPixelWidth)
-                lRow_index = int((dY_top - dY_out) / dPixelWidth)
+        def _filter_valid_elevation(data, missing_val=None):
+            if data is None or len(data) == 0:
+                return np.array([], dtype=np.float64)
+            arr = np.asarray(data, dtype=np.float64).ravel()
+            mask = ~np.isnan(arr) & ~np.isinf(arr)
+            if missing_val is not None:
+                try:
+                    m_val = float(missing_val)
+                    if not np.isnan(m_val):
+                        mask = mask & (arr != m_val) & (np.abs(arr - m_val) > 1e-4)
+                except (ValueError, TypeError):
+                    pass
+            mask = mask & (arr != -9999.0) & (arr > -9990.0)
+            return arr[mask]
 
-                if (
-                    lColumn_index >= ncolumn
-                    or lColumn_index < 0
-                    or lRow_index >= nrow
-                    or lRow_index < 0
-                ):
-                    # this pixel is out of bound
-                    continue
-                else:
-                    dElevation = aDem_in[lRow_index, lColumn_index]
-                    if dElevation != dMissing_value:
+        if iFlag_resample_method == 2:
+            # Method 2: Polygon-based zonal extraction.
+            # Try batch raster extraction via URaster first (much faster).
+            use_uraster = False
+            raw_extracted = None
+            sFilename_mesh = getattr(self.pPyFlowline, "sFilename_mesh", self.sFilename_mesh)
+            if not os.path.exists(sFilename_mesh) and os.path.exists(self.sFilename_mesh):
+                sFilename_mesh = self.sFilename_mesh
+
+            if os.path.exists(sFilename_mesh):
+                try:
+                    from uraster import URaster
+
+                    pRaster = URaster(
+                        {
+                            "sFilename_source_mesh": sFilename_mesh,
+                            "aFilename_source_raster": [sFilename_dem_in],
+                            "sField_unique_id": "cellid",
+                        }
+                    )
+                    raw_extracted = pRaster.extract_raster_data()
+                    if raw_extracted and len(raw_extracted) > 0:
+                        use_uraster = True
+                except Exception as e:
+                    print(f"URaster extraction unavailable ({e}), falling back to GDAL warp.")
+                    use_uraster = False
+
+            fracs = (np.arange(10, dtype=np.float64) + 1.0) / 10.0
+
+            if use_uraster and raw_extracted is not None:
+                for pCell in aCell_in:
+                    pixels = raw_extracted.get(pCell.lCellID)
+                    if pixels is None:
+                        pixels = raw_extracted.get(str(pCell.lCellID))
+                    if pixels is None:
+                        pixels = raw_extracted.get(int(pCell.lCellID))
+                    valid_pixels = _filter_valid_elevation(pixels, dMissing_value)
+
+                    if len(valid_pixels) > 0:
+                        dElevation = float(np.mean(valid_pixels))
                         pCell.dElevation_mean = dElevation
                         pCell.dz = dElevation
+                        if self.iFlag_elevation_profile == 1:
+                            aProfile = [float(x) for x in np.quantile(valid_pixels, fracs)]
+                            pCell.aElevation_profile = aProfile
+                            pCell.dElevation_profile0 = float(aProfile[0])
                         aCell_dict[pCell.lCellID] = lCellIndex
-                        lCellIndex = lCellIndex + 1
-
+                        lCellIndex += 1
                     else:
                         pCell.dElevation_mean = -9999.0
-                        pass
-            pass
-
-        else:
-            if iFlag_resample_method == 2:
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = -9999.0
+                            pCell.aElevation_profile = [-9999.0] * 10
+            else:
+                # Fallback to per-cell GDAL warp clipping
                 for pCell in aCell_in:
                     nVertex = pCell.nVertex
                     ring = ogr.Geometry(ogr.wkbLinearRing)
@@ -816,7 +871,6 @@ class hexwatershedcase:
                     for j in range(nVertex):
                         aX.append(pCell.aVertex[j].dLongitude_degree)
                         aY.append(pCell.aVertex[j].dLatitude_degree)
-                        pass
                     aX.append(pCell.aVertex[0].dLongitude_degree)
                     aY.append(pCell.aVertex[0].dLatitude_degree)
                     aX_out, aY_out = reproject_coordinates_batch(aX, aY, pSrs, pSpatialRef_target)
@@ -824,11 +878,9 @@ class hexwatershedcase:
                         x1 = aX_out[j]
                         y1 = aY_out[j]
                         ring.AddPoint(x1, y1)
-                        pass
 
                     pPolygon = ogr.Geometry(ogr.wkbPolygon)
                     pPolygon.AddGeometry(ring)
-                    # pPolygon.AssignSpatialReference(pSpatialRef_target)
                     if os.path.exists(sFilename_shapefile_cut):
                         os.remove(sFilename_shapefile_cut)
 
@@ -846,7 +898,6 @@ class hexwatershedcase:
                     newGeoTransform = (minX, dPixelWidth, 0, maxY, 0, -dPixelWidth)
 
                     if minX > dX_right or maxX < dX_left or minY > dY_top or maxY < dY_bot:
-                        # this polygon is out of bound
                         continue
                     else:
                         pDataset_clip = pDriver_memory.Create(
@@ -865,20 +916,61 @@ class hexwatershedcase:
                         pDataset_clip = gdal.Warp("", pDataset_elevation, options=pWrapOption)
                         pBand = pDataset_clip.GetRasterBand(1)
                         aData_out = pBand.ReadAsArray(0, 0, iNewWidth, iNewHeigh)
-                        aElevation = aData_out[np.where(aData_out != dMissing_value)]
-                        if len(aElevation) > 0 and np.mean(aElevation) != -9999:
+                        aElevation = _filter_valid_elevation(aData_out, dMissing_value)
+                        if len(aElevation) > 0:
                             dElevation = float(np.mean(aElevation))
                             pCell.dElevation_mean = dElevation
                             pCell.dz = dElevation
+                            if self.iFlag_elevation_profile == 1:
+                                aProfile = [float(x) for x in np.quantile(aElevation, fracs)]
+                                pCell.aElevation_profile = aProfile
+                                pCell.dElevation_profile0 = float(aProfile[0])
                             aCell_dict[pCell.lCellID] = lCellIndex
-                            lCellIndex = lCellIndex + 1
+                            lCellIndex += 1
                         else:
                             pCell.dElevation_mean = -9999.0
-                            pass
+                            if self.iFlag_elevation_profile == 1:
+                                pCell.dElevation_profile0 = -9999.0
+                                pCell.aElevation_profile = [-9999.0] * 10
+        elif iFlag_resample_method == 1:
+            # Method 1: Nearest neighbor center point sampling
+            for pCell in aCell_in:
+                dX_out, dY_out = reproject_coordinates(
+                    pCell.dLongitude_center_degree,
+                    pCell.dLatitude_center_degree,
+                    pSrs,
+                    pSpatialRef_target,
+                )
+                lColumn_index = int((dX_out - dX_left) / dPixelWidth)
+                lRow_index = int((dY_top - dY_out) / dPixelWidth)
 
-            else:
-                # other resampling method
-                pass
+                if (
+                    lColumn_index >= ncolumn
+                    or lColumn_index < 0
+                    or lRow_index >= nrow
+                    or lRow_index < 0
+                ):
+                    continue
+                else:
+                    dElevation = aDem_in[lRow_index, lColumn_index]
+                    valid_arr = _filter_valid_elevation([dElevation], dMissing_value)
+                    if len(valid_arr) > 0:
+                        dElev = float(valid_arr[0])
+                        pCell.dElevation_mean = dElev
+                        pCell.dz = dElev
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = dElev
+                            pCell.aElevation_profile = [dElev] * 10
+                        aCell_dict[pCell.lCellID] = lCellIndex
+                        lCellIndex += 1
+                    else:
+                        pCell.dElevation_mean = -9999.0
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = -9999.0
+                            pCell.aElevation_profile = [-9999.0] * 10
+        else:
+            # other resampling method
+            pass
 
         # update neighbor because not all cells have elevation now
 
@@ -1049,7 +1141,7 @@ class hexwatershedcase:
             self.sWorkspace_output_hexwatershed, "domain.txt"
         )
         try:
-            with open(sFilename_domain_characteristics, "r") as f:
+            with open(sFilename_domain_characteristics) as f:
                 for sLine in f:
                     if "Total number of outlets:" in sLine:
                         parts = sLine.split(":")
@@ -1426,6 +1518,10 @@ class hexwatershedcase:
             ]
 
         aVariable_type = [1, 1, 2, 2, 2, 2, 2]
+        if self.iFlag_elevation_profile == 1:
+            aVariable_json.extend(["dElevation_profile", "dSlope_profile"])
+            aVariable_geojson.extend(["elevation_profile", "slope_profile"])
+            aVariable_type.extend([2, 2])
         export_json_to_geojson_polygon(
             sFilename_json, sFilename_geojson, aVariable_json, aVariable_geojson, aVariable_type
         )
