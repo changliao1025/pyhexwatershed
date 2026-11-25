@@ -94,6 +94,36 @@ else:
 from ._hpc import _pyhexwatershed_create_hpc_job, _pyhexwatershed_submit_hpc_job
 
 
+def filter_valid_elevation(data, missing_val=None):
+    """
+    Filter valid elevation pixels by removing NaNs, infinities,
+    specified missing values, and nodata sentinels (-9999.0, <= -9990.0).
+
+    Args:
+        data: Array-like or numeric elevation data.
+        missing_val: Optional missing value sentinel defined in the raster metadata.
+
+    Returns:
+        np.ndarray: 1D array of valid float64 elevation values.
+    """
+    if data is None or len(data) == 0:
+        return np.array([], dtype=np.float64)
+    arr = np.asarray(data, dtype=np.float64).ravel()
+    mask = ~np.isnan(arr) & ~np.isinf(arr)
+    if missing_val is not None:
+        try:
+            m_val = float(missing_val)
+            if not np.isnan(m_val):
+                mask = mask & (arr != m_val) & (np.abs(arr - m_val) > 1e-4)
+        except (ValueError, TypeError):
+            pass
+    mask = mask & (arr != -9999.0) & (arr > -9990.0)
+    return arr[mask]
+
+
+_filter_valid_elevation = filter_valid_elevation
+
+
 class hexwatershedcase:
 
     iFlag_profile = 0
@@ -792,21 +822,6 @@ class hexwatershedcase:
         dY_bot = dOriginY + nrow * pPixelHeight
         aCell_dict = dict()
         lCellIndex = 0
-
-        def _filter_valid_elevation(data, missing_val=None):
-            if data is None or len(data) == 0:
-                return np.array([], dtype=np.float64)
-            arr = np.asarray(data, dtype=np.float64).ravel()
-            mask = ~np.isnan(arr) & ~np.isinf(arr)
-            if missing_val is not None:
-                try:
-                    m_val = float(missing_val)
-                    if not np.isnan(m_val):
-                        mask = mask & (arr != m_val) & (np.abs(arr - m_val) > 1e-4)
-                except (ValueError, TypeError):
-                    pass
-            mask = mask & (arr != -9999.0) & (arr > -9990.0)
-            return arr[mask]
 
         if iFlag_resample_method == 2:
             # Method 2: Polygon-based zonal extraction.

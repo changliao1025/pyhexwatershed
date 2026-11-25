@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from pyhexwatershed.classes.pycase import hexwatershedcase
+from pyhexwatershed.classes.pycase import filter_valid_elevation, hexwatershedcase
 
 
 class DummyCell:
@@ -200,6 +200,28 @@ class TestAssignElevationProfile(unittest.TestCase):
         self.assertAlmostEqual(cell1.dElevation_mean, 55.0, places=3)
         # When elevation_profile flag is off, profile is not populated
         self.assertIsNone(cell1.aElevation_profile)
+
+
+class TestFilterValidElevation(unittest.TestCase):
+    def test_filter_empty_or_none(self):
+        np.testing.assert_array_equal(filter_valid_elevation(None), np.array([], dtype=np.float64))
+        np.testing.assert_array_equal(filter_valid_elevation([]), np.array([], dtype=np.float64))
+
+    def test_filter_nan_inf(self):
+        data = [10.0, np.nan, 20.0, np.inf, -np.inf, 30.0]
+        result = filter_valid_elevation(data)
+        np.testing.assert_array_equal(result, np.array([10.0, 20.0, 30.0]))
+
+    def test_filter_missing_value_and_sentinels(self):
+        data = [-9999.0, -99999.0, -32768.0, 100.0, 200.0, -10000.0]
+        # Custom missing value -32768.0
+        result = filter_valid_elevation(data, missing_val=-32768.0)
+        np.testing.assert_array_equal(result, np.array([100.0, 200.0]))
+
+    def test_filter_2d_array(self):
+        data = np.array([[1.0, np.nan], [-9999.0, 4.0]])
+        result = filter_valid_elevation(data)
+        np.testing.assert_array_equal(result, np.array([1.0, 4.0]))
 
 
 if __name__ == "__main__":
