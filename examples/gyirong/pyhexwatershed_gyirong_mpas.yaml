@@ -47,16 +47,16 @@ flags:
   simplification: true                          # Simplify river geometry
   intersect: true                               # Intersect river reaches with mesh cells
   flowline: true                                # Enable river flowline processing
-  use_mesh_dem: false                            # Sample elevation from mesh DEM
+  use_mesh_dem: false                           # Sample elevation from mesh DEM
   stream_burning_topology: true                 # Stream burning topological relationship
   save_elevation: true                          # Export elevation results
   elevation_profile: true                       # Calculate elevation profiles
   resample_method: 2                            # Resampling method index
   global: false                                 # Regional domain execution
   multiple_outlet: false                        # Single main basin outlet
-  force_watershed_boundary: true               # Burn watershed boundary into mesh
+  force_watershed_boundary: true                # Burn watershed boundary into mesh
   user_provided_binary: true                    # Use user-provided hexwatershed binary
-  run_jigsaw: true                              # Rerun JIGSAW mesh generator even if MPAS mesh NetCDF exists
+  run_jigsaw: false                             # Rerun JIGSAW mesh generator even if MPAS mesh NetCDF exists
 
 paths:
   workspace_input:
@@ -76,7 +76,7 @@ paths:
     Linux: /public/home/liaochang/data/hexwatershed/gyirong/vector/basin_boundary/merged.geojson
     default: ./merged.geojson
   mesh_netcdf:
-    Darwin: /Users/changliao/scratch/04model/pyhexwatershed/gyirong/pyhexwatershed20261125002/jigsaw/out/invert_mesh.nc
+    Darwin: /Users/changliao/scratch/04model/pyhexwatershed/gyirong/pyhexwatershed20261125003/jigsaw/out/invert_mesh.nc
     Linux: /data2/share/liaochang/04model/jigsaw/gyirong/mpas20261101002/out/invert_mesh.nc
     default: ./invert_mesh.nc
   dem:
@@ -101,7 +101,7 @@ paths:
     Linux: /data2/share/liaochang/04model/jigsaw/gyirong/coastline/3.0E+03_1.0E+11/land_ocean_mask_wo_island_buffered_fixed.tif
     default: ./land_ocean_mask_wo_island_buffered_fixed.tif
   watershed_boundary_raster:
-    Darwin: /Users/changliao/data/hexwatershed/gyirong/raster/watershed_boundary_mask.tif.tif
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/raster/watershed_boundary_mask.tif
     Linux: /data2/share/liaochang/04model/jigsaw/gyirong/watershed_boundary/watershed_boundary_raster.tif
     default: ./watershed_boundary_raster.tif
 

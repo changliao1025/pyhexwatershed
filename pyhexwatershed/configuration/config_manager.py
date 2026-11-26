@@ -693,11 +693,17 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
                 native["iFlag_multiple_outlet"] = 1
 
     # Section 7: jigsaw
+    flags_dict = flags if isinstance(flags, dict) else {}
     jigsaw = raw.get("jigsaw") or raw.get("aConfig_jigsaw")
     if isinstance(jigsaw, dict) and jigsaw:
         native["jigsaw"] = jigsaw.copy()
         native["aConfig_jigsaw"] = native["jigsaw"]
-        native["iFlag_run_jigsaw"] = 1
+        if (
+            "run_jigsaw" not in flags_dict
+            and "iFlag_run_jigsaw" not in flags_dict
+            and "iFlag_run_jigsaw" not in raw
+        ):
+            native["iFlag_run_jigsaw"] = 1
 
     # Merge resolutions and feature paths into jigsaw config if present
     if "jigsaw" in native and isinstance(native["jigsaw"], dict):

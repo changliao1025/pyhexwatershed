@@ -366,6 +366,19 @@ paths:
         self.assertEqual(case.iFlag_run_jigsaw, 1)
         self.assertEqual(case.pPyFlowline.iFlag_run_jigsaw, 1)
 
+        # Test compile_workflow with run_jigsaw: False even when jigsaw block is present
+        spec_dict_false = {
+            "workflow": {"mesh_type": "mpas"},
+            "flags": {"run_jigsaw": False},
+            "jigsaw": {"standalone": True},
+        }
+        cfg_false = compile_workflow(spec_dict_false)
+        self.assertEqual(cfg_false["iFlag_run_jigsaw"], 0)
+
+        case_false = create_workflow(spec_dict_false)
+        self.assertEqual(case_false.iFlag_run_jigsaw, 0)
+        self.assertEqual(case_false.pPyFlowline.iFlag_run_jigsaw, 0)
+
         # Test huanghe MPAS configuration file has run_jigsaw flag enabled
         huanghe_yaml = (
             Path(__file__).parent.parent
@@ -376,6 +389,17 @@ paths:
         self.assertTrue(huanghe_yaml.exists())
         config_hh = load_workflow_config(huanghe_yaml)
         self.assertEqual(config_hh.get("iFlag_run_jigsaw"), 1)
+
+        # Test gyirong MPAS configuration file has run_jigsaw flag disabled
+        gyirong_yaml = (
+            Path(__file__).parent.parent
+            / "examples"
+            / "gyirong"
+            / "pyhexwatershed_gyirong_mpas.yaml"
+        )
+        if gyirong_yaml.exists():
+            config_gy = load_workflow_config(gyirong_yaml)
+            self.assertEqual(config_gy.get("iFlag_run_jigsaw"), 0)
 
 
 if __name__ == "__main__":
