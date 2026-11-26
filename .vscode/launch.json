@@ -1,16 +1,26 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-
         {
             "name": "Python: Current File",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "${file}",
-            "console": "integratedTerminal"
+            "console": "integratedTerminal",
+            "python": "/Users/changliao/miniforge3/envs/pyflowline/bin/python"
+        },
+        {
+            "name": "Python: Debug Yellow River MPAS Workflow",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/examples/huanghe/run_workflow.py",
+            "args": [
+                "--config",
+                "${workspaceFolder}/examples/huanghe/pyhexwatershed_huanghe_mpas.yaml"
+            ],
+            "cwd": "${workspaceFolder}/examples/huanghe",
+            "console": "integratedTerminal",
+            "python": "/Users/changliao/miniforge3/envs/pyflowline/bin/python"
         }
     ]
 }

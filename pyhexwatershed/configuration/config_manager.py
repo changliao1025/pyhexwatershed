@@ -537,6 +537,19 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         if "breach_threshold" in resolutions and resolutions["breach_threshold"] is not None:
             native["dBreach_threshold"] = float(resolutions["breach_threshold"])
 
+        for res_k, native_k in (
+            ("ocean_km", "dResolution_ocean"),
+            ("land_km", "dResolution_land"),
+            ("river_network_km", "dResolution_river_network"),
+            ("coastline_km", "dResolution_coastline"),
+            ("lake_boundary_km", "dResolution_lake_boundary"),
+            ("watershed_boundary_km", "dResolution_watershed_boundary"),
+            ("dam_km", "dResolution_dam"),
+            ("city_km", "dResolution_city"),
+        ):
+            if res_k in resolutions and resolutions[res_k] is not None:
+                native[native_k] = float(resolutions[res_k])
+
     # Section 3: region
     region = raw.get("region", {})
     if isinstance(region, dict) and region:
@@ -633,6 +646,18 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "mesh_info": "sFilename_mesh_info",
             "elevation": "sFilename_elevation",
             "model_configuration": "sFilename_model_configuration",
+            "river_network_vector": "sFilename_river_network_vector",
+            "river_network_raster": "sFilename_river_network_raster",
+            "watershed_boundary_vector": "sFilename_watershed_boundary_vector",
+            "watershed_boundary_raster": "sFilename_watershed_boundary_raster",
+            "coastline_vector": "sFilename_coastline_vector",
+            "coastline_raster": "sFilename_coastline_raster",
+            "lake_boundary_vector": "sFilename_lake_boundary_vector",
+            "lake_boundary_raster": "sFilename_lake_boundary_raster",
+            "dam_vector": "sFilename_dam_vector",
+            "dam_raster": "sFilename_dam_raster",
+            "city_vector": "sFilename_city_vector",
+            "city_raster": "sFilename_city_raster",
         }
         for path_k, native_k in path_map.items():
             if path_k in paths and paths[path_k] is not None:
@@ -668,10 +693,39 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
                 native["iFlag_multiple_outlet"] = 1
 
     # Section 7: jigsaw
-    jigsaw = raw.get("jigsaw")
+    jigsaw = raw.get("jigsaw") or raw.get("aConfig_jigsaw")
     if isinstance(jigsaw, dict) and jigsaw:
-        native["jigsaw"] = jigsaw
+        native["jigsaw"] = jigsaw.copy()
+        native["aConfig_jigsaw"] = native["jigsaw"]
         native["iFlag_run_jigsaw"] = 1
+
+    # Merge resolutions and feature paths into jigsaw config if present
+    if "jigsaw" in native and isinstance(native["jigsaw"], dict):
+        j_cfg = native["jigsaw"]
+        for k in (
+            "dResolution_ocean",
+            "dResolution_land",
+            "dResolution_river_network",
+            "dResolution_coastline",
+            "dResolution_lake_boundary",
+            "dResolution_watershed_boundary",
+            "dResolution_dam",
+            "dResolution_city",
+            "sFilename_river_network_vector",
+            "sFilename_river_network_raster",
+            "sFilename_watershed_boundary_vector",
+            "sFilename_watershed_boundary_raster",
+            "sFilename_coastline_vector",
+            "sFilename_coastline_raster",
+            "sFilename_lake_boundary_vector",
+            "sFilename_lake_boundary_raster",
+            "sFilename_dam_vector",
+            "sFilename_dam_raster",
+            "sFilename_city_vector",
+            "sFilename_city_raster",
+        ):
+            if k in native and native[k] is not None and k not in j_cfg:
+                j_cfg[k] = native[k]
 
     # Date normalization
     if not native.get("sDate"):
@@ -913,6 +967,8 @@ def pyhexwatershed_read_configuration_file(
 
     oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
     oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
+    if getattr(oPyflowline, "aConfig_jigsaw", None) is not None:
+        oPyhexwatershed.aConfig_jigsaw = oPyflowline.aConfig_jigsaw
     oPyhexwatershed.pPyFlowline = oPyflowline
     oPyhexwatershed.aBasin.clear()
 
@@ -1000,6 +1056,8 @@ def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs: Any) 
     )
     oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
     oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
+    if getattr(oPyflowline, "aConfig_jigsaw", None) is not None:
+        oPyhexwatershed.aConfig_jigsaw = oPyflowline.aConfig_jigsaw
     oPyhexwatershed.pPyFlowline = oPyflowline
     oPyhexwatershed.aBasin.clear()
 

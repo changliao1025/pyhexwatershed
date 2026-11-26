@@ -164,6 +164,7 @@ class hexwatershedcase:
     sFilename_mesh_boundary = ""
     sFilename_jigsaw_mesh_netcdf = ""
     sFilename_jigsaw_configuration = ""
+    aConfig_jigsaw = None
     sFilename_flowline_info = ""
     sFilename_basins = ""
     sFilename_hexwatershed_bin = ""
@@ -338,6 +339,11 @@ class hexwatershedcase:
 
         if "sFilename_jigsaw_configuration" in aConfig_in:
             self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
+
+        if "aConfig_jigsaw" in aConfig_in:
+            self.aConfig_jigsaw = aConfig_in["aConfig_jigsaw"]
+        elif "jigsaw" in aConfig_in and isinstance(aConfig_in["jigsaw"], dict):
+            self.aConfig_jigsaw = aConfig_in["jigsaw"]
 
         if "sFilename_mesh_boundary" in aConfig_in:
             self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]

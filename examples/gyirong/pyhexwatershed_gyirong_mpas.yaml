@@ -1,0 +1,131 @@
+# ==============================================================================
+# PyHexWatershed Case Specification: Yellow River (gyirong) MPAS Mesh (YAML)
+# ==============================================================================
+# Regional variable-resolution MPAS Voronoi mesh configuration for the
+# Yellow River (gyirong) basin flow direction and watershed modeling.
+# ==============================================================================
+
+workflow:
+  model: pyhexwatershed                         # Model engine: pyhexwatershed
+  mesh_type: mpas                               # Target mesh family: mpas
+  case_index: 3                                 # Simulation run index
+  date: "20261125"                              # Simulation date (YYYYMMDD)
+  job: hexwatershed                             # Job name
+  region: gyirong                               # Study region name
+
+resolutions:
+  degree: 0.05                                  # Resolution in degrees (~5 km)
+  meter: 3000.0                                 # High-resolution corridor spacing (3 km)
+  accumulation_threshold: 100000.0              # Upstream drainage accumulation threshold
+  small_river_threshold: 10000.0                # River reach length threshold for pruning
+  breach_threshold: 10.0                        # Breach depression threshold
+  missing_value_dem: -9999.0                    # DEM no-data missing value
+  ocean_km: 100.0                               # Open ocean resolution (100 km)
+  land_km: 12.5                                 # Base land surface resolution (50 km)
+  river_network_km: 1                        # Refined river corridor resolution (3 km)
+  coastline_km: 12.5                            # Near-shore transition resolution (10 km)
+  lake_boundary_km: 5.0                         # Lake perimeter refinement (5 km)
+  watershed_boundary_km: 1                    # Watershed divide refinement (3 km)
+
+region:
+  name: gyirong
+  bbox:
+    left: 95.9083                               # Western bounding longitude
+    right: 119.1798                             # Eastern bounding longitude
+    bottom: 32.1583                             # Southern bounding latitude
+    top: 41.8379                                # Northern bounding latitude
+  outlet:
+    longitude: 119.1729                         # Main basin outlet longitude (Bohai Sea mouth)
+    latitude: 37.7687                           # Main basin outlet latitude
+
+flags:
+  simulation: true                              # Enable simulation execution pipeline
+  visualization: false                          # Enable map visualization output
+  create_mesh: true                             # Generate mesh geometry
+  save_mesh: true                               # Export mesh to GeoJSON/disk
+  mesh_boundary: true                           # Crop global mesh using vector basin boundary
+  simplification: true                          # Simplify river geometry
+  intersect: true                               # Intersect river reaches with mesh cells
+  flowline: true                                # Enable river flowline processing
+  use_mesh_dem: false                            # Sample elevation from mesh DEM
+  stream_burning_topology: true                 # Stream burning topological relationship
+  save_elevation: true                          # Export elevation results
+  elevation_profile: true                       # Calculate elevation profiles
+  resample_method: 2                            # Resampling method index
+  global: false                                 # Regional domain execution
+  multiple_outlet: false                        # Single main basin outlet
+  force_watershed_boundary: true               # Burn watershed boundary into mesh
+  user_provided_binary: true                    # Use user-provided hexwatershed binary
+  run_jigsaw: true                              # Rerun JIGSAW mesh generator even if MPAS mesh NetCDF exists
+
+paths:
+  workspace_input:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong
+    Linux: /public/home/liaochang/data/hexwatershed/gyirong
+    default: ./input
+  workspace_output:
+    Darwin: /Users/changliao/scratch/04model/pyhexwatershed/gyirong
+    Linux: /data2/share/liaochang/04model/hexwatershed/gyirong
+    default: ./output
+  hexwatershed_bin:
+    Darwin: /Users/changliao/workspace/cplus/hexwatershed/bin/hexwatershed
+    Linux: /public/home/liaochang/workspace/cplus/hexwatershed/bin/hexwatershed
+    default: /Users/changliao/workspace/cplus/hexwatershed/bin/hexwatershed
+  mesh_boundary:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/vector/basin_boundary/merged.geojson
+    Linux: /public/home/liaochang/data/hexwatershed/gyirong/vector/basin_boundary/merged.geojson
+    default: ./merged.geojson
+  mesh_netcdf:
+    Darwin: /Users/changliao/scratch/04model/pyhexwatershed/gyirong/pyhexwatershed20261125002/jigsaw/out/invert_mesh.nc
+    Linux: /data2/share/liaochang/04model/jigsaw/gyirong/mpas20261101002/out/invert_mesh.nc
+    default: ./invert_mesh.nc
+  dem:
+    Darwin: //Users/changliao/scratch/rawdata/hydrology/hydrosheds/hydrosheds/hyd_as_dem_15s/hyd_as_dem_15s.tif
+    Linux: /public/home/liaochang/data/hexwatershed/gyirong/raster/dem/dem_ext.tif
+    default: ./dem_ext.tif
+  spatial_reference:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/vector/basin_boundary/merged.geojson
+    Linux: /public/home/liaochang/data/hexwatershed/gyirong/vector/basin_boundary/merged.geojson
+    default: ./boundary.geojson
+  basins: ./pyhexwatershed_gyirong_basins.yaml   # Child basin specification file
+  river_network_vector:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/vector/river_network/simplified_river_network.geojson
+    Linux: /data2/share/liaochang/04model/jigsaw/gyirong/river_network/3.00E+03_6.40E+09/cropped_river_network_simplified_3.00E+03_6.40E+09.geojson
+    default: ./cropped_river_network_simplified.geojson
+  river_network_raster:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/raster/simplified_river_network.tif
+    Linux: /data2/share/liaochang/04model/jigsaw/gyirong/river_network/3.00E+03_6.40E+09/river_network_raster.tif
+    default: ./river_network_raster.tif
+  coastline_raster:
+    Darwin: /Users/changliao/scratch/04model/earthmesh/huanghe/coastline/3.0E+03_1.0E+11/land_ocean_mask_wo_island_buffered_fixed.tif
+    Linux: /data2/share/liaochang/04model/jigsaw/gyirong/coastline/3.0E+03_1.0E+11/land_ocean_mask_wo_island_buffered_fixed.tif
+    default: ./land_ocean_mask_wo_island_buffered_fixed.tif
+  watershed_boundary_raster:
+    Darwin: /Users/changliao/data/hexwatershed/gyirong/raster/watershed_boundary_mask.tif.tif
+    Linux: /data2/share/liaochang/04model/jigsaw/gyirong/watershed_boundary/watershed_boundary_raster.tif
+    default: ./watershed_boundary_raster.tif
+
+# Backend tuning parameters and spacing field flags for JIGSAW
+jigsaw:
+  standalone: true                                # Run standalone generator without external wrapper
+  create_directory: true                          # Auto-create case subfolder in workspace
+  hours: 3                                        # SLURM walltime allocation (hours)
+  slurm: cpu_single                               # SLURM partition or queue name
+  ncolumn_space: 3600                             # Spacing raster longitudinal grid cells (0.1 deg)
+  nrow_space: 1800                                # Spacing raster latitudinal grid cells (0.1 deg)
+  iFlag_geom: true                                # Build boundary geometry file (.msh)
+  iFlag_spac: true                                # Build spacing field raster (.msh)
+  iFlag_spac_ocean: true                          # Apply ocean spacing constraint
+  iFlag_spac_land: true                           # Apply land spacing constraint
+  iFlag_geom_river_network: false                  # Enforce river network feature constraints
+  iFlag_spac_river_network: true                  # Enforce river network resolution refinement
+  iFlag_geom_lake_boundary: false                 # Lake boundary geometry
+  iFlag_spac_lake_boundary: false                 # Lake boundary spacing
+  iFlag_geom_watershed_boundary: false            # Watershed boundary geometry
+  iFlag_spac_watershed_boundary: true             # Refine watershed divide boundaries
+  iFlag_geom_coastline: false                     # Coastline geometry
+  iFlag_spac_coastline: true                      # Refine coastline transition zone
+  iFlag_geom_dam: false                           # Dam geometry
+  iFlag_spac_dam: false                           # Dam spacing
+  iFlag_geom_city: false                          # City geometry
+  iFlag_spac_city: false                          # City spacing
