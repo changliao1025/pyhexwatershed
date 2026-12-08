@@ -52,7 +52,7 @@ except ImportError:
     reproject_coordinates = None
     reproject_coordinates_batch = None
 
-from pyearth.gis.gdal.read.raster.gdal_read_geotiff_file import gdal_read_geotiff_file
+from pyearth.gis.gdal.read.raster.gdal_read_raster_file import gdal_read_raster_file
 
 try:
     from pyearth.toolbox.conversion.convert_vector_format import convert_vector_format
@@ -821,7 +821,7 @@ class hexwatershedcase:
         pSrs = osr.SpatialReference()
         pSrs.ImportFromEPSG(4326)  # WGS84 lat/lon
         pDataset_elevation = gdal.Open(sFilename_dem_in, gdal.GA_ReadOnly)
-        dummy = gdal_read_geotiff_file(sFilename_dem_in)
+        dummy = gdal_read_raster_file(sFilename_dem_in)
 
         aDem_in = dummy["dataOut"]
         dPixelWidth = dummy["pixelWidth"]
@@ -836,7 +836,7 @@ class hexwatershedcase:
             dMissing_value = dummy["missingValue"]
         # pGeotransform = dummy['geotransform']
         pProjection = dummy["projection"]
-        pSpatialRef_target = dummy.get("spatialReference")
+        pSpatialRef_target = dummy.get("spatial_reference") or dummy.get("spatialReference")
         if pSpatialRef_target is None:
             pSpatialRef_target = osr.SpatialReference()
             if pProjection:

@@ -30,7 +30,7 @@ class TestAssignElevationProfile(unittest.TestCase):
         self.case.sFilename_dem = "dummy_dem.tif"
         self.case.sFilename_mesh = "dummy_mesh.geojson"
 
-    @patch("pyhexwatershed.classes.pycase.gdal_read_geotiff_file")
+    @patch("pyhexwatershed.classes.pycase.gdal_read_raster_file")
     @patch("pyhexwatershed.classes.pycase.gdal.Open")
     @patch("pyhexwatershed.classes.pycase.os.path.exists")
     def test_assign_elevation_with_uraster(self, mock_exists, mock_gdal_open, mock_read_geotiff):
@@ -94,7 +94,7 @@ class TestAssignElevationProfile(unittest.TestCase):
         self.assertAlmostEqual(cell2.dElevation_profile0, expected_p10_2, places=3)
         self.assertEqual(len(cell2.aElevation_profile), 10)
 
-    @patch("pyhexwatershed.classes.pycase.gdal_read_geotiff_file")
+    @patch("pyhexwatershed.classes.pycase.gdal_read_raster_file")
     @patch("pyhexwatershed.classes.pycase.gdal.Open")
     @patch("pyhexwatershed.classes.pycase.os.path.exists")
     def test_assign_elevation_missing_value_filtered(
@@ -134,7 +134,7 @@ class TestAssignElevationProfile(unittest.TestCase):
         self.assertAlmostEqual(cell1.dElevation_mean, expected_mean, places=3)
         self.assertAlmostEqual(cell1.dElevation_mean, 200.0, places=3)
 
-    @patch("pyhexwatershed.classes.pycase.gdal_read_geotiff_file")
+    @patch("pyhexwatershed.classes.pycase.gdal_read_raster_file")
     @patch("pyhexwatershed.classes.pycase.gdal.Open")
     @patch("pyhexwatershed.classes.pycase.os.path.exists")
     def test_assign_elevation_uraster_profile_off(
@@ -173,7 +173,7 @@ class TestAssignElevationProfile(unittest.TestCase):
         # Profile attribute is not populated when iFlag_elevation_profile is 0
         self.assertIsNone(cell1.aElevation_profile)
 
-    @patch("pyhexwatershed.classes.pycase.gdal_read_geotiff_file")
+    @patch("pyhexwatershed.classes.pycase.gdal_read_raster_file")
     @patch("pyhexwatershed.classes.pycase.gdal.Open")
     @patch("pyhexwatershed.classes.pycase.os.path.exists")
     def test_assign_elevation_profile_off(self, mock_exists, mock_gdal_open, mock_read_geotiff):
