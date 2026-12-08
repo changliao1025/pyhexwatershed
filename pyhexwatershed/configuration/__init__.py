@@ -1,7 +1,8 @@
 """Configuration management for PyHexWatershed.
 
-Supports YAML (primary, comment-enabled, user-friendly) and JSON (programmatic,
-backward-compatible) configuration files for case and basin setups.
+Uses YAML (comment-enabled, user-friendly) configuration files for case and
+basin setups. Runtime JSON export is handled internally for the HexWatershed
+C++ binary.
 
 All configuration management, path discovery, workflow compilation, and model
 loading functions are centralized in ``config_manager.py`` (matching the pyflowline
@@ -20,7 +21,6 @@ from pyhexwatershed.configuration.config_manager import (
     HexwatershedConfigManager,
     WorkflowSpec,
     change_config_key_value,
-    change_json_key_value,
     compile_workflow,
     create_basin_template_configuration_file,
     create_hexwatershed_template_configuration_file,
@@ -50,7 +50,6 @@ sys.modules.setdefault("pyhexwatershed.configuration.config_manager", config_man
 sys.modules.setdefault("pyhexwatershed.configuration.path_manager", config_manager)
 sys.modules.setdefault("pyhexwatershed.configuration.read_configuration_file", config_manager)
 sys.modules.setdefault("pyhexwatershed.configuration.change_config_key_value", config_manager)
-sys.modules.setdefault("pyhexwatershed.configuration.change_json_key_value", config_manager)
 sys.modules.setdefault(
     "pyhexwatershed.configuration.create_template_configuration_file", config_manager
 )
@@ -72,7 +71,6 @@ __all__ = [
     "create_hexwatershed_template_configuration_file",
     "create_model_configuration",
     "pyhexwatershed_create_template_configuration_file",
-    "change_json_key_value",
     "change_config_key_value",
     "DEFAULT_BASIN_CONFIG",
     "DEFAULT_HEXWATERSHED_CONFIG",

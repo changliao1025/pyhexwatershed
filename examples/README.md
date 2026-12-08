@@ -1,6 +1,6 @@
 # PyHexWatershed Unified Workflow Configuration Guide
 
-PyHexWatershed supports human-readable, comment-enabled YAML (`.yaml`, `.yml`) as the primary configuration format, along with full backwards compatibility for JSON (`.json`).
+PyHexWatershed uses human-readable, comment-enabled YAML (`.yaml`, `.yml`) for all user-facing configuration files. Internal JSON serialization for the HexWatershed C++ binary is handled automatically.
 
 This follows the [Unified Configuration Architecture Pattern Guide](../../pyflowline/docs/unified_configuration_pattern_guide.md) established across `pyflowline`, `pyearthmesh`, and `pyhexwatershed`.
 

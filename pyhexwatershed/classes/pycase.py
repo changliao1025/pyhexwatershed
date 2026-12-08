@@ -532,27 +532,52 @@ class hexwatershedcase:
 
         return sJson
 
-    def pyhexwatershed_export_config(self, sFilename_out=None, fmt=None):
-        """Export the model configuration to JSON or YAML."""
-        # Determine format (default to json since HexWatershed C++ binary requires JSON)
-        if fmt is None:
-            if sFilename_out is not None:
-                ext = Path(sFilename_out).suffix.lower()
-                fmt = "yaml" if ext in (".yaml", ".yml") else "json"
-            else:
-                fmt = "json"
+    def _export_backend_json(self, sFilename_out=None):
+        """Internal helper: write runtime configuration.json and configuration_basin.json for C++."""
+        from pyhexwatershed.configuration.config_manager import _dump_backend_json
 
-        # Export basin config from pyflowline in the requested format
+        # Serialize pyflowline's basin objects directly to JSON for the HexWatershed C++ binary,
+        # decoupling C++ backend JSON generation from pyflowline's YAML-only config API.
+        sFilename_basins_json = os.path.join(self.sWorkspace_output, "configuration_basin.json")
+        basins_src = getattr(self.pPyFlowline, "aBasin", None) or self.aBasin
+        basin_dicts = [json.loads(pBasin.tojson()) for pBasin in basins_src]
+        _dump_backend_json(basin_dicts, Path(sFilename_basins_json))
+
+        aSkip = [
+            "aBasin",
+            "aFlowline_simplified",
+            "aFlowline_conceptual",
+            "aCellID_outlet",
+            "aCell",
+            "pPyFlowline",
+        ]
+        obj_backend = self.__dict__.copy()
+        for sKey in aSkip:
+            obj_backend.pop(sKey, None)
+        obj_backend["sFilename_basins"] = sFilename_basins_json
+
+        sFilename_json_backend = (
+            sFilename_out
+            if sFilename_out is not None
+            else os.path.join(self.sWorkspace_output, "configuration.json")
+        )
+        obj_backend["sFilename_model_configuration"] = sFilename_json_backend
+
+        _dump_backend_json(obj_backend, Path(sFilename_json_backend))
+        return sFilename_json_backend
+
+    def pyhexwatershed_export_config(self, sFilename_out=None):
+        """Export the model configuration to YAML and refresh backend configuration.json."""
+        # Export user-facing basin YAML config from pyflowline if supported
         if hasattr(self.pPyFlowline, "pyflowline_export_basin_config"):
-            self.pPyFlowline.pyflowline_export_basin_config(fmt=fmt)
-        elif hasattr(self.pPyFlowline, "pyflowline_export_basin_config_to_json"):
-            self.pPyFlowline.pyflowline_export_basin_config_to_json()
+            try:
+                self.pPyFlowline.pyflowline_export_basin_config(fmt="yaml")
+            except TypeError:
+                self.pPyFlowline.pyflowline_export_basin_config()
 
         self.sFilename_basins = getattr(self.pPyFlowline, "sFilename_basins", self.sFilename_basins)
-
-        ext = ".json" if fmt == "json" else ".yaml"
         self.sFilename_model_configuration = os.path.join(
-            self.sWorkspace_output, f"configuration{ext}"
+            self.sWorkspace_output, "configuration.yaml"
         )
 
         sFilename_configuration = (
@@ -574,19 +599,10 @@ class hexwatershedcase:
 
         from pyhexwatershed.configuration.config_manager import _dump_config_file
 
-        _dump_config_file(obj, Path(sFilename_configuration), fmt=fmt)
+        _dump_config_file(obj, Path(sFilename_configuration))
 
-        # Always ensure configuration.json exists in sWorkspace_output for the C++ backend,
-        # with sFilename_basins pointing to a JSON basin configuration
-        obj_backend = obj.copy()
-        if fmt != "json":
-            if hasattr(self.pPyFlowline, "pyflowline_export_basin_config_to_json"):
-                self.pPyFlowline.pyflowline_export_basin_config_to_json()
-                obj_backend["sFilename_basins"] = getattr(
-                    self.pPyFlowline, "sFilename_basins", self.sFilename_basins
-                )
-        sFilename_json_backend = os.path.join(self.sWorkspace_output, "configuration.json")
-        _dump_config_file(obj_backend, Path(sFilename_json_backend), fmt="json")
+        # Always ensure configuration.json exists in sWorkspace_output for the C++ backend
+        self._export_backend_json()
 
         if sFilename_out is not None and sFilename_out != self.sFilename_model_configuration:
             try:
@@ -598,11 +614,12 @@ class hexwatershedcase:
 
     def pyhexwatershed_export_config_to_yaml(self, sFilename_out=None):
         """Export the model configuration to a YAML file."""
-        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out, fmt="yaml")
+        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out)
 
     def pyhexwatershed_export_config_to_json(self, sFilename_out=None):
-        """Export the model configuration to a JSON file (required for HexWatershed C++ binary)."""
-        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out, fmt="json")
+        """Export the runtime JSON configuration required by the HexWatershed C++ binary."""
+        self._export_backend_json(sFilename_out=sFilename_out)
+        return
 
     def pyhexwatershed_setup(self):
         print("Started setting up model")
@@ -1110,6 +1127,8 @@ class hexwatershedcase:
     def pyhexwatershed_generate_bash_script(self):
         sName = "configuration.json"
         sFilename_configuration = os.path.join(self.sWorkspace_output, sName)
+        if not os.path.exists(sFilename_configuration):
+            self._export_backend_json()
         os.chdir(self.sWorkspace_output_hexwatershed)
         # determine the system platform
         # Determine the appropriate executable name for the platform

@@ -1,8 +1,9 @@
 """Unified Configuration Manager for PyHexWatershed.
 
 Single-source configuration, path resolution, two-tier compiler,
-and workflow factory supporting both YAML (primary, comment-enabled)
-and JSON (programmatic, backward-compatible) configuration formats.
+and workflow factory using YAML (comment-enabled) for all user-facing
+configuration files. JSON serialization is restricted strictly to the
+internal C++ HexWatershed backend boundary (`_dump_backend_json`).
 
 Standardized following the Unified Configuration Architecture Pattern Guide.
 """
@@ -211,12 +212,9 @@ def _resolve_config_path(
         "workflow_config.yml",
         "configuration.yaml",
         "configuration.yml",
-        "pyhexwatershed_config.json",
-        "workflow_config.json",
-        "configuration.json",
     ),
 ) -> Path:
-    """Resolve configuration file path handling directories and missing extensions."""
+    """Resolve YAML configuration file path handling directories and missing extensions."""
     path = Path(filename).expanduser().resolve()
     if path.is_dir():
         for candidate_name in candidates:
@@ -227,7 +225,7 @@ def _resolve_config_path(
             f"No configuration file found in directory: {path}. Candidates checked: {candidates}"
         )
     if not path.is_file():
-        for ext in (".yaml", ".yml", ".json"):
+        for ext in (".yaml", ".yml"):
             candidate = path.with_suffix(ext)
             if candidate.is_file():
                 return candidate
@@ -235,34 +233,25 @@ def _resolve_config_path(
 
 
 def _parse_config_file(path: Path) -> Any:
-    """Parse YAML or JSON configuration file, seamlessly allowing comments."""
+    """Parse a YAML configuration file, seamlessly allowing comments."""
     if not path.is_file():
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
     ext = path.suffix.lower()
-    if ext in (".yaml", ".yml"):
-        if not HAVE_YAML:
-            raise ImportError(
-                "PyYAML is required to parse YAML configuration files. "
-                "Please install pyyaml with `pip install pyyaml` or `conda install pyyaml`."
-            )
-        with path.open(encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
-    elif ext == ".json":
-        with path.open(encoding="utf-8") as f:
-            raw = json.load(f)
-    else:
-        # Fallback: attempt YAML first (accepts JSON syntax and comments), then JSON
-        try:
-            if HAVE_YAML:
-                with path.open(encoding="utf-8") as f:
-                    raw = yaml.safe_load(f)
-            else:
-                with path.open(encoding="utf-8") as f:
-                    raw = json.load(f)
-        except Exception:
-            with path.open(encoding="utf-8") as f:
-                raw = json.load(f)
+    if ext == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Please migrate your configuration to YAML (.yaml / .yml)."
+        )
+
+    if not HAVE_YAML:
+        raise ImportError(
+            "PyYAML is required to parse YAML configuration files. "
+            "Please install pyyaml with `pip install pyyaml` or `conda install pyyaml`."
+        )
+
+    with path.open(encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
 
     if raw is None:
         raw = {}
@@ -304,37 +293,34 @@ def _clean_for_export(obj: Any) -> Any:
     return obj
 
 
-def _dump_config_file(data: Any, path: Path, fmt: str | None = None) -> None:
-    """Dump data to a YAML or JSON file."""
+def _dump_config_file(data: Any, path: Path) -> None:
+    """Dump user-facing configuration data to a YAML file."""
     path = Path(path).expanduser().resolve()
+    if path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Use a .yaml or .yml extension instead."
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    if fmt is None:
-        ext = path.suffix.lower()
-        if ext in (".yaml", ".yml"):
-            fmt = "yaml"
-        elif ext == ".json":
-            fmt = "json"
-        else:
-            fmt = "yaml"
-    else:
-        fmt = fmt.lower()
+    if not HAVE_YAML:
+        raise ImportError(
+            "PyYAML is required to write YAML configuration files. "
+            "Please install pyyaml with `pip install pyyaml`."
+        )
 
     cleaned = _clean_for_export(data)
+    with path.open("w", encoding="utf-8") as f:
+        yaml.safe_dump(cleaned, f, sort_keys=False, default_flow_style=False)
 
-    if fmt in ("yaml", "yml"):
-        if not HAVE_YAML:
-            raise ImportError(
-                "PyYAML is required to write YAML configuration files. "
-                "Please install pyyaml with `pip install pyyaml`."
-            )
-        with path.open("w", encoding="utf-8") as f:
-            yaml.safe_dump(cleaned, f, sort_keys=False, default_flow_style=False)
-    elif fmt == "json":
-        with path.open("w", encoding="utf-8") as f:
-            json.dump(cleaned, f, indent=4)
-    else:
-        raise ValueError(f"Unsupported configuration format {fmt!r}. Expected 'yaml' or 'json'.")
+
+def _dump_backend_json(data: Any, path: Path) -> None:
+    """Internal helper: dump runtime configuration JSON for the HexWatershed C++ binary."""
+    path = Path(path).expanduser().resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cleaned = _clean_for_export(data)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(cleaned, f, indent=4)
 
 
 def _normalize_basin_dict(basin: dict[str, Any]) -> dict[str, Any]:
@@ -764,13 +750,12 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
 
 
 def load_pyhexwatershed_config(filename: str | Path) -> dict[str, Any]:
-    """Load a workflow YAML or JSON file, apply defaults, and resolve paths.
+    """Load a workflow YAML file, apply defaults, and resolve paths.
 
     Features:
-        - Primary format: YAML (.yaml, .yml) with inline/block comments (#)
-        - Full backward compatibility with JSON (.json)
+        - Format: YAML (.yaml, .yml) with inline/block comments (#)
         - Directory discovery (checks for default configuration names)
-        - Extensionless stem resolution (.yaml -> .yml -> .json)
+        - Extensionless stem resolution (.yaml -> .yml)
         - Relative path resolution against config file location
         - Platform-specific path mapping resolution (Linux, Darwin, Windows, default)
     """
@@ -852,10 +837,9 @@ load_workflow_config = load_pyhexwatershed_config
 def dump_pyhexwatershed_config(
     config: dict[str, Any],
     filename: str | Path,
-    fmt: str | None = None,
 ) -> None:
-    """Dump a configuration dictionary to a YAML or JSON file."""
-    _dump_config_file(config, Path(filename), fmt=fmt)
+    """Dump a configuration dictionary to a YAML file."""
+    _dump_config_file(config, Path(filename))
 
 
 dump_workflow_config = dump_pyhexwatershed_config
@@ -1097,7 +1081,7 @@ def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs: Any) 
 
 
 class BasinConfigManager:
-    """Configuration manager for basin objects supporting YAML and JSON."""
+    """Configuration manager for basin objects using YAML."""
 
     @staticmethod
     def get_default_config() -> dict[str, Any]:
@@ -1140,7 +1124,7 @@ class BasinConfigManager:
         nBasin: int = 1,
         custom_values: dict[str, Any] | None = None,
     ) -> list[Any]:
-        """Generate configuration for multiple basins and save to YAML or JSON."""
+        """Generate configuration for multiple basins and save to YAML."""
         from pyflowline.classes.basin import pybasin
 
         sFilename_basins_path = Path(sFilename_basins).expanduser().resolve()
@@ -1156,18 +1140,16 @@ class BasinConfigManager:
             aBasin_out.append(pBasin)
             basin_dicts.append(json.loads(pBasin.tojson()))
 
-        ext = sFilename_basins_path.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-        _dump_config_file(basin_dicts, sFilename_basins_path, fmt=fmt)
+        _dump_config_file(basin_dicts, sFilename_basins_path)
 
         return aBasin_out
 
     @staticmethod
     def load_config(filename: str | Path) -> list[dict[str, Any]] | dict[str, Any]:
-        """Load basin configuration from YAML or JSON file."""
+        """Load basin configuration from a YAML file."""
         resolved = _resolve_config_path(
             filename,
-            candidates=("basins.yaml", "basins.yml", "basins.json"),
+            candidates=("basins.yaml", "basins.yml"),
         )
         data = _parse_config_file(resolved)
         if isinstance(data, list):
@@ -1177,13 +1159,13 @@ class BasinConfigManager:
         return data
 
     @staticmethod
-    def dump_config(config: Any, filename: str | Path, fmt: str | None = None) -> None:
-        """Dump basin configuration to YAML or JSON file."""
-        _dump_config_file(config, Path(filename), fmt=fmt)
+    def dump_config(config: Any, filename: str | Path) -> None:
+        """Dump basin configuration to a YAML file."""
+        _dump_config_file(config, Path(filename))
 
 
 class HexwatershedConfigManager:
-    """Configuration manager for PyHexWatershed supporting YAML and JSON."""
+    """Configuration manager for PyHexWatershed using YAML."""
 
     @staticmethod
     def get_default_config() -> dict[str, Any]:
@@ -1194,9 +1176,8 @@ class HexwatershedConfigManager:
     def create_template_config(
         output_filename: str | Path,
         custom_values: dict[str, Any] | None = None,
-        fmt: str | None = None,
     ) -> dict[str, Any]:
-        """Create a configuration file with default values, optionally customized."""
+        """Create a YAML configuration file with default values, optionally customized."""
         config = HexwatershedConfigManager.get_default_config()
         config["sWorkspace_input"] = str(Path.cwd() / "input")
         config["sWorkspace_output"] = str(Path.cwd() / "output")
@@ -1211,22 +1192,18 @@ class HexwatershedConfigManager:
         dest = Path(output_filename).expanduser().resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
 
-        if fmt is None:
-            ext = dest.suffix.lower()
-            fmt = "json" if ext == ".json" else "yaml"
-
-        _dump_config_file(config, dest, fmt=fmt)
+        _dump_config_file(config, dest)
         return config
 
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any]:
-        """Load PyHexWatershed configuration from YAML or JSON file."""
+        """Load PyHexWatershed configuration from a YAML file."""
         return load_pyhexwatershed_config(filename)
 
     @staticmethod
-    def dump_config(config: dict[str, Any], filename: str | Path, fmt: str | None = None) -> None:
-        """Dump PyHexWatershed configuration to YAML or JSON file."""
-        dump_pyhexwatershed_config(config, filename, fmt=fmt)
+    def dump_config(config: dict[str, Any], filename: str | Path) -> None:
+        """Dump PyHexWatershed configuration to a YAML file."""
+        dump_pyhexwatershed_config(config, filename)
 
 
 # ==============================================================================
@@ -1252,35 +1229,31 @@ def create_model_configuration(
     workspace_input: str | Path | None = None,
     workspace_output: str | Path | None = None,
     n_outlets: int = 1,
-    fmt: str | None = None,
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Generate a PyHexWatershed template configuration file in YAML or JSON.
+    """Generate a PyHexWatershed YAML template configuration file.
 
     Supports:
-        - YAML (.yaml / .yml): human-friendly, sectioned format with comments
-        - JSON (.json): flat or sectioned format
-        - Automatic creation of accompanying basin configuration file
+        - YAML (.yaml / .yml): human-friendly, sectioned (default) or flat format
+        - Automatic creation of accompanying basin YAML configuration file
     """
     dest_path = Path(filename).expanduser().resolve()
+    if dest_path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({dest_path}). "
+            "Use a .yaml or .yml extension instead."
+        )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if fmt is None:
-        ext = dest_path.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-    else:
-        fmt = fmt.lower()
-
-    basin_ext = ".json" if fmt == "json" else ".yaml"
-    sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins{basin_ext}")
+    sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
     create_basin_template_configuration_file(sFilename_basins, n_outlets)
 
     date_str = date or datetime.datetime.today().strftime("%Y%m%d")
     ws_in = str(workspace_input) if workspace_input else str(dest_path.parent / "input")
     ws_out = str(workspace_output) if workspace_output else str(dest_path.parent / "output")
 
-    if fmt in ("yaml", "yml") and sectioned:
+    if sectioned:
         config_data: dict[str, Any] = {
             "workflow": {
                 "model": "pyhexwatershed",
@@ -1358,7 +1331,7 @@ def create_model_configuration(
             config_data["sFilename_hexwatershed_bin"] = str(kwargs["hexwatershed_bin"])
             config_data["iFlag_user_provided_binary"] = 1
 
-    _dump_config_file(config_data, dest_path, fmt=fmt)
+    _dump_config_file(config_data, dest_path)
     return config_data
 
 
@@ -1366,7 +1339,7 @@ create_hexwatershed_template_configuration_file = create_model_configuration
 
 
 def pyhexwatershed_create_template_configuration_file(
-    sFilename_json: str | Path,
+    sFilename_yaml: str | Path,
     sWorkspace_input: str | Path,
     sWorkspace_output: str | Path,
     iFlag_use_mesh_dem_in: int | None = None,
@@ -1380,11 +1353,7 @@ def pyhexwatershed_create_template_configuration_file(
     sWorkspace_output_in: str | Path | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Legacy helper: generate template configuration file in YAML or JSON."""
-    dest = Path(sFilename_json)
-    ext = dest.suffix.lower()
-    fmt = "json" if ext == ".json" else "yaml"
-
+    """Legacy helper: generate a YAML template configuration file."""
     custom: dict[str, Any] = {}
     if iFlag_use_mesh_dem_in is not None:
         custom["iFlag_use_mesh_dem"] = iFlag_use_mesh_dem_in
@@ -1395,7 +1364,7 @@ def pyhexwatershed_create_template_configuration_file(
     custom.update(kwargs)
 
     return create_model_configuration(
-        filename=sFilename_json,
+        filename=sFilename_yaml,
         mesh_type=sMesh_type_in or "hexagon",
         case_index=iCase_index_in or 1,
         date=sDate_in,
@@ -1403,20 +1372,19 @@ def pyhexwatershed_create_template_configuration_file(
         resolution_degree=dResolution_degree_in or 0.5,
         workspace_input=sWorkspace_input,
         workspace_output=sWorkspace_output_in or sWorkspace_output,
-        fmt=fmt,
         **custom,
     )
 
 
-def change_json_key_value(
-    sFilename_json_in: str | Path,
+def change_config_key_value(
+    sFilename_config_in: str | Path,
     sKey: str,
     new_value: Any,
     iFlag_basin_in: Any = None,
     iBasin_index_in: Any = None,
 ) -> None:
-    """Safely update a key value in a JSON or YAML file (legacy helper)."""
-    target = Path(sFilename_json_in).expanduser().resolve()
+    """Safely update a key value in a YAML configuration file."""
+    target = Path(sFilename_config_in).expanduser().resolve()
     data = _parse_config_file(target)
 
     if isinstance(new_value, Path):
@@ -1435,17 +1403,13 @@ def change_json_key_value(
         elif isinstance(data, dict):
             data[sKey] = new_value
 
-    ext = target.suffix.lower()
-    fmt = "json" if ext == ".json" else "yaml"
-    _dump_config_file(data, target, fmt=fmt)
+    _dump_config_file(data, target)
 
 
 create_pyhexwatershed_template_configuration_file = (
     pyhexwatershed_create_template_configuration_file
 )
-change_config_key_value = change_json_key_value
 change_config_keys_values = change_config_key_value
-change_json_keys_values = change_json_key_value
 
 
 __all__ = [
@@ -1476,9 +1440,7 @@ __all__ = [
     "root_path_from_path_manager_location",
     "root_path_from_pyhexwatershed_package_root",
     "root_path_from_setup_file",
-    "change_json_key_value",
     "change_config_key_value",
     "create_pyhexwatershed_template_configuration_file",
-    "change_json_keys_values",
     "change_config_keys_values",
 ]
