@@ -26,12 +26,12 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
     ofs_pyhexwatershed.write(sLine)
     sLine = f'os.environ["LD_LIBRARY_PATH"] = "{sConda_env_path}/lib:${{LD_LIBRARY_PATH}}"\n'
     ofs_pyhexwatershed.write(sLine)
-    sLine = "from pyhexwatershed.configuration.read_configuration_file import pyhexwatershed_read_configuration_file\n"
+    sLine = "from pyhexwatershed.config import load_configuration\n"
     ofs_pyhexwatershed.write(sLine)
     sLine = f'sFilename_configuration_in = "{self.sFilename_model_configuration}"\n'
     ofs_pyhexwatershed.write(sLine)
     sLine = (
-        f"oPyhexwatershed = pyhexwatershed_read_configuration_file(sFilename_configuration_in,"
+        f"oPyhexwatershed = load_configuration(sFilename_configuration_in,"
         f"iCase_index_in={self.iCase_index},"
         f"iFlag_stream_burning_topology_in={self.iFlag_stream_burning_topology},"
         f"iFlag_elevation_profile_in={self.iFlag_elevation_profile},"

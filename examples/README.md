@@ -9,7 +9,7 @@ This follows the [Unified Configuration Architecture Pattern Guide](../../pyflow
 ## 1. Fast Track Example
 
 ```python
-from pyhexwatershed.configuration import load_configuration, create_workflow
+from pyhexwatershed.config import load_configuration, create_workflow
 
 # 1. Load configuration and initialize simulation case engine
 case = load_configuration("pyhexwatershed_susquehanna_hexagon.yaml")
@@ -24,7 +24,7 @@ aCell_new = case.update_outlet(aCell_origin)
 case.pPyFlowline.export()
 
 # 4. Export configuration in YAML (and internal JSON for C++ backend)
-case.export_config_to_yaml()
+case.export_config()
 
 # 5. Run HexWatershed backend simulation
 case.run_hexwatershed()

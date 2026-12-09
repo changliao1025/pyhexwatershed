@@ -1,7 +1,7 @@
 import os
 
 from pyearthriver.classes.rivergraph import pyrivergraph
-from pyflowline.formats.export_flowline import export_flowline_to_geojson
+from pyflowline.formats.export_flowline import export_flowline_to_vector
 from pyflowline.formats.read_flowline import read_flowline_vector
 
 
@@ -21,7 +21,7 @@ def merge_stream_edge_to_stream_segment(
     aFlowline_basin_conceptual = pRivergraph.merge_flowline()
     aFlowline_basin_conceptual, aStream_segment = pRivergraph.define_stream_segment()
 
-    export_flowline_to_geojson(
+    export_flowline_to_vector(
         aFlowline_basin_conceptual,
         sFilename_stream_segment_geojson,
         aAttribute_data=[aStream_segment],

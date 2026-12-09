@@ -534,7 +534,7 @@ class hexwatershedcase:
 
     def _export_backend_json(self, sFilename_out=None):
         """Internal helper: write runtime configuration.json and configuration_basin.json for C++."""
-        from pyhexwatershed.configuration.config_manager import _dump_backend_json
+        from pyhexwatershed.config.config_manager import _dump_backend_json
 
         # Serialize pyflowline's basin objects directly to JSON for the HexWatershed C++ binary,
         # decoupling C++ backend JSON generation from pyflowline's YAML-only config API.
@@ -568,12 +568,8 @@ class hexwatershedcase:
 
     def pyhexwatershed_export_config(self, sFilename_out=None):
         """Export the model configuration to YAML and refresh backend configuration.json."""
-        # Export user-facing basin YAML config from pyflowline if supported
         if hasattr(self.pPyFlowline, "pyflowline_export_basin_config"):
-            try:
-                self.pPyFlowline.pyflowline_export_basin_config(fmt="yaml")
-            except TypeError:
-                self.pPyFlowline.pyflowline_export_basin_config()
+            self.pPyFlowline.pyflowline_export_basin_config()
 
         self.sFilename_basins = getattr(self.pPyFlowline, "sFilename_basins", self.sFilename_basins)
         self.sFilename_model_configuration = os.path.join(
@@ -597,7 +593,7 @@ class hexwatershedcase:
         for sKey in aSkip:
             obj.pop(sKey, None)
 
-        from pyhexwatershed.configuration.config_manager import _dump_config_file
+        from pyhexwatershed.config.config_manager import _dump_config_file
 
         _dump_config_file(obj, Path(sFilename_configuration))
 
@@ -610,15 +606,6 @@ class hexwatershedcase:
             except Exception:
                 pass
 
-        return
-
-    def pyhexwatershed_export_config_to_yaml(self, sFilename_out=None):
-        """Export the model configuration to a YAML file."""
-        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out)
-
-    def pyhexwatershed_export_config_to_json(self, sFilename_out=None):
-        """Export the runtime JSON configuration required by the HexWatershed C++ binary."""
-        self._export_backend_json(sFilename_out=sFilename_out)
         return
 
     def pyhexwatershed_setup(self):
@@ -1616,7 +1603,5 @@ class hexwatershedcase:
     export = pyhexwatershed_export
     change_model_parameter = pyhexwatershed_change_model_parameter
     export_config = pyhexwatershed_export_config
-    export_config_to_json = pyhexwatershed_export_config_to_json
-    export_config_to_yaml = pyhexwatershed_export_config_to_yaml
     postrun = pyhexwatershed_postrun
     evaluate = pyhexwatershed_evaluate

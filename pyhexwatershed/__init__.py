@@ -2,36 +2,32 @@
 
 from __future__ import annotations
 
-import sys
-
-from pyhexwatershed import configuration
-from pyhexwatershed import configuration as config
-from pyhexwatershed.configuration import (
-    create_model_configuration,
+from pyhexwatershed import config
+from pyhexwatershed.config import (
+    compile_workflow,
+    create_basin_configuration,
+    create_configuration,
     create_workflow,
+    dump_workflow_config,
+    join_project_path,
     load_configuration,
-    load_pyhexwatershed_config,
     load_workflow_config,
-    pyhexwatershed_read_configuration_file,
-    pyhexwatershed_read_model_configuration_file,
+    package_root,
+    project_root,
 )
 
-# Cross-project module aliases (matching pyearthmesh.config and pyflowline.config)
-sys.modules.setdefault("pyhexwatershed.config", configuration)
-sys.modules.setdefault("pyhexwatershed.config.config_manager", configuration.config_manager)
-
-# Legacy submodule import compatibility
-sys.modules.setdefault("pyhexwatershed.pyhexwatershed_read_model_configuration_file", configuration)
-sys.modules.setdefault("pyhexwatershed.pyhexwatershed_read_configuration_file", configuration)
+__version__ = "0.3.10"
 
 __all__ = [
-    "configuration",
     "config",
+    "compile_workflow",
+    "create_basin_configuration",
+    "create_configuration",
+    "create_workflow",
+    "dump_workflow_config",
+    "join_project_path",
     "load_configuration",
     "load_workflow_config",
-    "load_pyhexwatershed_config",
-    "create_model_configuration",
-    "create_workflow",
-    "pyhexwatershed_read_configuration_file",
-    "pyhexwatershed_read_model_configuration_file",
+    "package_root",
+    "project_root",
 ]

@@ -35,12 +35,13 @@ All example configurations already have `.yaml` equivalents and the example runn
 - `examples/susquehanna/pyhexwatershed_susquehanna_mpas.json`
 - `examples/susquehanna/pyhexwatershed_susquehanna_square.json`
 
-### B. `pyhexwatershed/configuration/config_manager.py` & `__init__.py`
+### B. `pyhexwatershed/config/config_manager.py` & `__init__.py`
+- **Unified `config/` package**: Renamed `pyhexwatershed/configuration/` to `pyhexwatershed/config/` (matching `pyearthmesh` and `pyflowline`) with zero `sys.modules` shims or package-prefixed duplicate aliases.
 - **`_resolve_config_path` & `BasinConfigManager.load_config`**: Remove `.json` candidate filenames and extension fallbacks (YAML `.yaml` / `.yml` only).
 - **`_parse_config_file`**: Parse YAML only and raise a clear `ValueError` if a `.json` configuration path is passed.
 - **`_dump_config_file`**: Write YAML only for user-facing configuration; provide a dedicated internal `_dump_backend_json()` helper for C++ backend JSON serialization.
-- **`create_model_configuration`, `HexwatershedConfigManager`, `BasinConfigManager`, `dump_pyhexwatershed_config`, `dump_workflow_config`**: Remove user-facing `fmt="json"` branches and always emit `.yaml` configs and `*_basins.yaml` files.
-- **Legacy JSON helpers & shims**: Remove `change_json_key_value`, `change_json_keys_values`, and the `pyhexwatershed.configuration.change_json_key_value` module shim (keeping `change_config_key_value` / `change_config_keys_values` for YAML).
+- **`create_configuration`, `create_basin_configuration`, `HexwatershedConfigManager`, `BasinConfigManager`, `dump_workflow_config`**: Always emit `.yaml` configs and `*_basins.yaml` files.
+- **No legacy disk-mutation helpers or shims**: Removed `change_json_key_value`, `change_config_key_value`, `path_manager`, `pyhexwatershed_read_configuration_file`, `create_model_configuration`, and all `*_template_configuration_file` aliases in favor of the canonical 9-function `<pkg>.config` API (`create_configuration`, `load_configuration`, `create_workflow`, `load_workflow_config`, `dump_workflow_config`, `compile_workflow`, `package_root`, `project_root`, `join_project_path`).
 
 ### C. `pyhexwatershed/classes/pycase.py` & `_hpc.py`
 - **`pyhexwatershed_export_config()`**: Default to YAML (`configuration.yaml`) as the user-facing configuration export, while still ensuring the internal `configuration.json` (with JSON `sFilename_basins`) is written for the C++ backend.
@@ -56,7 +57,7 @@ All example configurations already have `.yaml` equivalents and the example runn
 ## 3. Risks & Considerations
 
 - **`pyflowline` decoupling**: Because `pyflowline` is also dropping JSON configuration, `pyhexwatershed` no longer calls `pPyFlowline.pyflowline_export_basin_config_to_json()`. Instead, `_export_backend_json()` serializes `self.pPyFlowline.aBasin` directly to `configuration_basin.json` using `pBasin.tojson()`.
-- **Breaking change for external scripts**: External scripts passing `.json` config files or importing `change_json_key_value` will need to migrate to `.yaml` and `change_config_key_value`.
+- **Breaking change for external scripts**: External scripts importing `pyhexwatershed.configuration`, passing `.json` config files, or calling `change_*_key_value` must migrate to `pyhexwatershed.config`, `.yaml` configs, and in-memory `load_configuration(path, ...)` overrides.
 
 ---
 

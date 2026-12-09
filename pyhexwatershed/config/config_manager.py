@@ -28,11 +28,11 @@ except ImportError:
 
 
 # ==============================================================================
-# 1. Project & Package Path Resolution (formerly path_manager)
+# 1. Project & Package Path Resolution
 # ==============================================================================
 
 
-def pyhexwatershed_package_root(package_name: str = "pyhexwatershed") -> Path:
+def package_root(package_name: str = "pyhexwatershed") -> Path:
     """Get the installation root directory of the package."""
     try:
         return Path(str(importlib_resources.files(package_name))).resolve()
@@ -40,62 +40,18 @@ def pyhexwatershed_package_root(package_name: str = "pyhexwatershed") -> Path:
         return Path(__file__).resolve().parents[1]
 
 
-def root_path_from_setup_file() -> Path:
-    """Return top-level project root by searching upward for setup.py or pyproject.toml."""
+def project_root() -> Path:
+    """Find repository root by searching upward for setup.py or pyproject.toml."""
     this_path = Path(__file__).resolve()
     for parent in this_path.parents:
         if (parent / "setup.py").exists() or (parent / "pyproject.toml").exists():
             return parent
-    raise FileNotFoundError("Project root marker (setup.py or pyproject.toml) not found.")
-
-
-def root_path_from_pyhexwatershed_package_root() -> Path:
-    """Get parent directory of the pyhexwatershed package root."""
-    return pyhexwatershed_package_root().parent
-
-
-def root_path_from_path_manager_location() -> Path:
-    """Return top-level root path assuming fixed directory layout:
-    root_path/pyhexwatershed/configuration/config_manager.py
-    """
-    return Path(__file__).resolve().parents[2]
-
-
-def pyhexwatershed_project_root() -> Path:
-    """Find repository root by searching upward for project marker files."""
-    try:
-        return root_path_from_setup_file()
-    except FileNotFoundError:
-        return root_path_from_pyhexwatershed_package_root()
-    except Exception as exc:
-        raise RuntimeError(
-            f"An unexpected error occurred while locating the project root: {exc}"
-        ) from exc
-
-
-package_root = pyhexwatershed_package_root
-project_root = pyhexwatershed_project_root
+    return package_root().parent
 
 
 def join_project_path(*args: str) -> Path:
     """Join components of a path relative to the project root."""
-    return pyhexwatershed_project_root().joinpath(*args)
-
-
-class _PathManagerNamespace:
-    """Backwards-compatible path_manager namespace object."""
-
-    pyhexwatershed_project_root = staticmethod(pyhexwatershed_project_root)
-    pyhexwatershed_package_root = staticmethod(pyhexwatershed_package_root)
-    join_project_path = staticmethod(join_project_path)
-    root_path_from_setup_file = staticmethod(root_path_from_setup_file)
-    root_path_from_pyhexwatershed_package_root = staticmethod(
-        root_path_from_pyhexwatershed_package_root
-    )
-    root_path_from_path_manager_location = staticmethod(root_path_from_path_manager_location)
-
-
-path_manager = _PathManagerNamespace()
+    return project_root().joinpath(*args)
 
 
 # ==============================================================================
@@ -749,7 +705,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
 # ==============================================================================
 
 
-def load_pyhexwatershed_config(filename: str | Path) -> dict[str, Any]:
+def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     """Load a workflow YAML file, apply defaults, and resolve paths.
 
     Features:
@@ -830,11 +786,7 @@ def load_pyhexwatershed_config(filename: str | Path) -> dict[str, Any]:
     return config
 
 
-# Unified aliases
-load_workflow_config = load_pyhexwatershed_config
-
-
-def dump_pyhexwatershed_config(
+def dump_workflow_config(
     config: dict[str, Any],
     filename: str | Path,
 ) -> None:
@@ -842,10 +794,7 @@ def dump_pyhexwatershed_config(
     _dump_config_file(config, Path(filename))
 
 
-dump_workflow_config = dump_pyhexwatershed_config
-
-
-def pyhexwatershed_read_configuration_file(
+def load_configuration(
     sFilename_configuration_in: str | Path,
     iCase_index_in: int | None = None,
     iFlag_stream_burning_topology_in: int | None = None,
@@ -863,14 +812,13 @@ def pyhexwatershed_read_configuration_file(
     sWorkspace_output_in: str | Path | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Read a PyHexWatershed model configuration from YAML or JSON.
+    """Read a PyHexWatershed model configuration from YAML.
 
     Supports:
         - YAML (.yaml / .yml) with comments (#)
-        - JSON (.json) for backward compatibility
         - Extensionless file paths and directory paths
-        - Two-tier sectioned specification or legacy flat dictionary
-        - Runtime parameter overrides (both legacy *_in arguments and general kwargs)
+        - Two-tier sectioned specification or flat dictionary
+        - Runtime parameter overrides
 
     Returns:
         hexwatershedcase: Instantiated and configured hexwatershedcase object.
@@ -885,7 +833,7 @@ def pyhexwatershed_read_configuration_file(
     if not resolved_path.is_file():
         raise FileNotFoundError(f"Configuration file does not exist: {sFilename_configuration_in}")
 
-    aConfig: dict[str, Any] = load_pyhexwatershed_config(resolved_path)
+    aConfig: dict[str, Any] = load_workflow_config(resolved_path)
 
     # Runtime argument overrides (legacy named arguments)
     if iCase_index_in is not None:
@@ -1004,12 +952,9 @@ def pyhexwatershed_read_configuration_file(
     return oPyhexwatershed
 
 
-# Unified cross-project aliases
-load_configuration = pyhexwatershed_read_configuration_file
-pyhexwatershed_read_model_configuration_file = pyhexwatershed_read_configuration_file
-
-
-def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs: Any) -> Any:
+def create_workflow(
+    config_or_path: str | Path | dict[str, Any] | WorkflowSpec, **kwargs: Any
+) -> Any:
     """Factory function: load configuration and return instantiated hexwatershedcase."""
     if isinstance(config_or_path, (str, Path)):
         return load_configuration(config_or_path, **kwargs)
@@ -1198,12 +1143,12 @@ class HexwatershedConfigManager:
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any]:
         """Load PyHexWatershed configuration from a YAML file."""
-        return load_pyhexwatershed_config(filename)
+        return load_workflow_config(filename)
 
     @staticmethod
     def dump_config(config: dict[str, Any], filename: str | Path) -> None:
         """Dump PyHexWatershed configuration to a YAML file."""
-        dump_pyhexwatershed_config(config, filename)
+        dump_workflow_config(config, filename)
 
 
 # ==============================================================================
@@ -1211,14 +1156,18 @@ class HexwatershedConfigManager:
 # ==============================================================================
 
 
-def create_basin_template_configuration_file(
-    sFilename_basins: str | Path, nBasin: int = 1
+def create_basin_configuration(
+    filename: str | Path,
+    n_basins: int = 1,
+    custom_values: dict[str, Any] | None = None,
 ) -> list[Any]:
-    """Generate basin configuration using BasinConfigManager."""
-    return BasinConfigManager.create_multiple_basins(sFilename_basins, nBasin)
+    """Generate a basin YAML configuration file."""
+    return BasinConfigManager.create_multiple_basins(
+        filename, n_basins, custom_values=custom_values
+    )
 
 
-def create_model_configuration(
+def create_configuration(
     filename: str | Path,
     mesh_type: str = "hexagon",
     case_index: int = 1,
@@ -1232,7 +1181,7 @@ def create_model_configuration(
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Generate a PyHexWatershed YAML template configuration file.
+    """Generate a PyHexWatershed YAML configuration file.
 
     Supports:
         - YAML (.yaml / .yml): human-friendly, sectioned (default) or flat format
@@ -1246,8 +1195,11 @@ def create_model_configuration(
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
+    if "use_mesh_dem" in kwargs and "iFlag_use_mesh_dem" not in kwargs:
+        kwargs["iFlag_use_mesh_dem"] = int(bool(kwargs.pop("use_mesh_dem")))
+
     sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
-    create_basin_template_configuration_file(sFilename_basins, n_outlets)
+    create_basin_configuration(sFilename_basins, n_outlets)
 
     date_str = date or datetime.datetime.today().strftime("%Y%m%d")
     ws_in = str(workspace_input) if workspace_input else str(dest_path.parent / "input")
@@ -1335,83 +1287,6 @@ def create_model_configuration(
     return config_data
 
 
-create_hexwatershed_template_configuration_file = create_model_configuration
-
-
-def pyhexwatershed_create_template_configuration_file(
-    sFilename_yaml: str | Path,
-    sWorkspace_input: str | Path,
-    sWorkspace_output: str | Path,
-    iFlag_use_mesh_dem_in: int | None = None,
-    iFlag_use_shapefile_extent_in: int | None = None,
-    iCase_index_in: int | None = None,
-    dResolution_degree_in: float | None = None,
-    dResolution_meter_in: float | None = None,
-    sDate_in: str | None = None,
-    sMesh_type_in: str | None = None,
-    sModel_in: str | None = None,
-    sWorkspace_output_in: str | Path | None = None,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    """Legacy helper: generate a YAML template configuration file."""
-    custom: dict[str, Any] = {}
-    if iFlag_use_mesh_dem_in is not None:
-        custom["iFlag_use_mesh_dem"] = iFlag_use_mesh_dem_in
-    if iFlag_use_shapefile_extent_in is not None:
-        custom["iFlag_use_shapefile_extent"] = iFlag_use_shapefile_extent_in
-    if sModel_in is not None:
-        custom["sModel"] = sModel_in
-    custom.update(kwargs)
-
-    return create_model_configuration(
-        filename=sFilename_yaml,
-        mesh_type=sMesh_type_in or "hexagon",
-        case_index=iCase_index_in or 1,
-        date=sDate_in,
-        resolution_meter=dResolution_meter_in or 5000.0,
-        resolution_degree=dResolution_degree_in or 0.5,
-        workspace_input=sWorkspace_input,
-        workspace_output=sWorkspace_output_in or sWorkspace_output,
-        **custom,
-    )
-
-
-def change_config_key_value(
-    sFilename_config_in: str | Path,
-    sKey: str,
-    new_value: Any,
-    iFlag_basin_in: Any = None,
-    iBasin_index_in: Any = None,
-) -> None:
-    """Safely update a key value in a YAML configuration file."""
-    target = Path(sFilename_config_in).expanduser().resolve()
-    data = _parse_config_file(target)
-
-    if isinstance(new_value, Path):
-        new_value = str(new_value)
-
-    idx = int(iBasin_index_in) if iBasin_index_in is not None else 0
-
-    if iFlag_basin_in is None:
-        if isinstance(data, dict):
-            data[sKey] = new_value
-        elif isinstance(data, list) and len(data) > 0:
-            data[idx][sKey] = new_value
-    else:
-        if isinstance(data, list) and len(data) > 0:
-            data[idx][sKey] = new_value
-        elif isinstance(data, dict):
-            data[sKey] = new_value
-
-    _dump_config_file(data, target)
-
-
-create_pyhexwatershed_template_configuration_file = (
-    pyhexwatershed_create_template_configuration_file
-)
-change_config_keys_values = change_config_key_value
-
-
 __all__ = [
     "DEFAULT_BASIN_CONFIG",
     "DEFAULT_HEXWATERSHED_CONFIG",
@@ -1419,28 +1294,13 @@ __all__ = [
     "HexwatershedConfigManager",
     "WorkflowSpec",
     "compile_workflow",
-    "create_basin_template_configuration_file",
-    "create_hexwatershed_template_configuration_file",
-    "create_model_configuration",
+    "create_basin_configuration",
+    "create_configuration",
     "create_workflow",
-    "dump_pyhexwatershed_config",
     "dump_workflow_config",
     "join_project_path",
     "load_configuration",
-    "load_pyhexwatershed_config",
     "load_workflow_config",
     "package_root",
-    "path_manager",
     "project_root",
-    "pyhexwatershed_create_template_configuration_file",
-    "pyhexwatershed_package_root",
-    "pyhexwatershed_project_root",
-    "pyhexwatershed_read_configuration_file",
-    "pyhexwatershed_read_model_configuration_file",
-    "root_path_from_path_manager_location",
-    "root_path_from_pyhexwatershed_package_root",
-    "root_path_from_setup_file",
-    "change_config_key_value",
-    "create_pyhexwatershed_template_configuration_file",
-    "change_config_keys_values",
 ]

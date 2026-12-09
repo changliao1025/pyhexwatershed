@@ -3,7 +3,7 @@ import sys
 from os.path import realpath
 from pathlib import Path
 
-from pyhexwatershed.configuration import load_configuration
+from pyhexwatershed.config import load_configuration
 
 # ===========================
 # setup workspace path
