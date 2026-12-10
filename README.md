@@ -1,77 +1,69 @@
+# HexWatershed
 
-
-## `HexWatershed`
-
-<img src="docs/_static/hexwatershed_logo.png" alt="HexWatershed Logo" width="500" align="right">
-
+<p align="center">
+  <img src="https://raw.githubusercontent.com/changliao1025/pyhexwatershed/main/docs/_static/hexwatershed_logo.png" alt="HexWatershed Logo" width="240">
+</p>
 
 [![DOI](https://zenodo.org/badge/235201194.svg)](https://zenodo.org/badge/latestdoi/235201194)
+[![License](https://img.shields.io/badge/license-BSD%203--Clause-blue.svg)](https://github.com/changliao1025/pyhexwatershed/blob/main/LICENSE.md)
+[![Documentation](https://readthedocs.org/projects/hexwatershed/badge/?version=latest)](https://hexwatershed.readthedocs.io/en/latest/)
 
+> A mesh-independent flow direction model for hydrological models.
 
-HexWatershed: a mesh independent flow direction model for hydrological models.
+## Overview
 
-This Python package provides a <a href="http://www.python.org">`Python`</a> interface to the underlying <a href="https://github.com/changliao1025/hexwatershed">`HexWatershed`</a> model.
+This Python package provides a Python interface to the underlying [HexWatershed](https://github.com/changliao1025/hexwatershed) C++ model. `HexWatershed` has been compiled and tested on 64-bit Linux and macOS platforms.
 
-`HexWatershed` has been compiled and tested on various `64-bit` `Linux` and `Mac` based platforms.
+## Installation
 
-### `Installation`
+1. Ensure you have a C++ compiler and `cmake` installed.
+2. Build the HexWatershed C++ backend and place the binary under the `bin` path.
+3. Install the Python package using `conda`:
 
-    Ensure you have a c++ compiler and the cmake utility installed.
+```bash
+conda install -c conda-forge hexwatershed
+```
 
-    Build the HexWatershed C++ backend and place the binary under the bin path.
+For detailed installation instructions, please refer to the [documentation](https://hexwatershed.readthedocs.io/en/latest/).
 
-    Install the python package using conda: conda install -c conda-forge hexwatershed
+## Quick Start
 
-For detailed installation instruction, please refer to the <a href="https://hexwatershed.readthedocs.io/en/latest/">`documentation`</a>.
+Please use the [hexwatershed_tutorial](https://github.com/changliao1025/hexwatershed_tutorial) repository to run the example workflows.
 
-### `Usage`
+## Documentation
 
-Please use this <a href="https://github.com/changliao1025/hexwatershed_tutorial">`tutorial`</a> to run the examples.
+Full documentation, installation guides, and references are available at [https://hexwatershed.readthedocs.io/en/latest/](https://hexwatershed.readthedocs.io/en/latest/).
 
-### `Acknowledgement`
+## Citation
+
+Several publications describe the algorithms used in `HexWatershed` in detail. If you make use of `HexWatershed` in your work, please cite:
+
+### Scientific Publications
+
+- Liao, C., Zhou, T., Xu, D., Tan, Z., Bisht, G., Cooper, M. G., et al. (2023). Topological relationship-based flow direction modeling: Stream burning and depression filling. *Journal of Advances in Modeling Earth Systems*, 15, e2022MS003487. https://doi.org/10.1029/2022MS003487
+- Liao, C., Zhou, T., Xu, D., Cooper, M. G., Engwirda, D., Li, H.-Y., & Leung, L. R. (2023). Topological relationship-based flow direction modeling: Mesh-independent river networks representation. *Journal of Advances in Modeling Earth Systems*, 15, e2022MS003089. https://doi.org/10.1029/2022MS003089
+- Liao, C., Zhou, T., Xu, D., Barnes, R., Bisht, G., Li, H.-Y., Tan, Z., et al. (2022). Advances in hexagon mesh-based flow direction modeling. *Advances in Water Resources*, 160, 104099. https://doi.org/10.1016/j.advwatres.2021.104099
+- Liao, C., Tesfa, T., Duan, Z., & Leung, L. R. (2020). Watershed delineation on a hexagonal mesh grid. *Environmental Modelling & Software*, 128, 104702. https://doi.org/10.1016/j.envsoft.2020.104702
+
+### Software
+
+- Liao, C., & Cooper, M. G. (2023). PyFlowline: a mesh independent river network generator for hydrologic models. *Journal of Open Source Software*. https://doi.org/10.21105/joss.05446
+- Liao, C. (2022). Pyflowline: a mesh independent river network generator for hydrologic models. Zenodo. https://doi.org/10.5281/zenodo.6407299
+- Liao, C. (2022). HexWatershed: a mesh independent flow direction model for hydrologic models (0.1.1). Zenodo. https://doi.org/10.5281/zenodo.6425881
+
+For a full list of references, please refer to the [documentation](https://hexwatershed.readthedocs.io/en/latest/).
+
+## Acknowledgments
 
 This work was supported by the Earth System Model Development program areas of the U.S. Department of Energy, Office of Science, Office of Biological and Environmental Research as part of the multi-program, collaborative Integrated Coastal Modeling (ICoM) project.
 
-### `License`
+A portion of this research was performed using `Earth System Numerical Simulation Facility` Research Computing at Institute of Atmospheric Physics, Chinese Academy of Sciences.
 
-Copyright © 2022, Battelle Memorial Institute
+## License & Disclaimer
 
-1. Battelle Memorial Institute (hereinafter Battelle) hereby grants permission to any person or entity lawfully obtaining a copy of this software and associated documentation files (hereinafter “the Software”) to redistribute and use the Software in source and binary forms, with or without modification. Such person or entity may use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and may permit others to do so, subject to the following conditions:
+Copyright © 2022, Battelle Memorial Institute.
+Copyright © 2026, Institute of Atmospheric Physics, Chinese Academy of Sciences (IAP).
+Licensed under the **BSD 3-Clause License** — see [LICENSE.md](https://github.com/changliao1025/pyhexwatershed/blob/main/LICENSE.md) for the full terms and conditions.
 
-* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimers.
-
-* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-* Other than as used herein, neither the name Battelle Memorial Institute or Battelle may be used in any form whatsoever without the express written consent of Battelle.
-
-2. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL BATTELLE OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-
-### `References`
-
-There are a number of publications that describe the algorithms used in `HexWatershed` in detail. If you make use of `HexWatershed` in your work, please consider including a reference to the following:
-
-
-#### `Scientific Publications`
-
-* Liao, Chang, Zhou, T., Xu, D., Tan, Z., Bisht, G., Cooper, M. G., et al. (2023). Topological relationship-based flow direction modeling: Stream burning and depression filling. Journal of Advances in Modeling Earth Systems, 15, e2022MS003487. https://doi.org/10.1029/2022MS003487
-
-* Liao, Chang, Zhou, T., Xu, D., Cooper, M. G., Engwirda, D., Li, H.-Y., Leung, L. R. (2023). Topological relationship-based flow direction modeling: Mesh-independent river networks representation. Journal of Advances in Modeling Earth Systems, 15, e2022MS003089. https://doi.org/10.1029/2022MS003089
-
-* Liao, Chang, Tian Zhou, Donghui Xu, Richard Barnes, Gautam Bisht, Hong-Yi Li, Zeli Tan, et al. (02/2022AD) 2022. “Advances In Hexagon Mesh-Based Flow Direction Modeling”. Advances In Water Resources 160. Elsevier BV: 104099.
-https://doi.org/10.1016/j.advwatres.2021.104099.
-
-* Liao, C., Tesfa, T., Duan, Z., & Leung, L. R. (2020). Watershed delineation on a hexagonal mesh grid. Environmental Modelling & Software, 128, 104702. https://doi.org/10.1016/j.envsoft.2020.104702
-
-
-#### `Software`
-
-* Liao, Chang, Cooper, M. G. PyFlowline a mesh independent river network generator for hydrologic models. Journal of Open Source Software. https://doi.org/10.21105/joss.05446
-
-* Liao. C. (2022) Pyflowline: a mesh independent river network generator for hydrologic models. Zenodo.
-https://doi.org/10.5281/zenodo.6407299
-
-* Liao. C. (2022). HexWatershed: a mesh independent flow direction model for hydrologic models (0.1.1). Zenodo. https://doi.org/10.5281/zenodo.6425881
-
-
-For a full list of references including applications of HexWatershed in other projects, please refer to the <a href="https://hexwatershed.readthedocs.io/en/latest/">`documentation`</a>.
+**Disclaimer:**
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
