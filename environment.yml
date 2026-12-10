@@ -1,0 +1,23 @@
+name: hexwatershed
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python >=3.11
+  - numpy
+  - gdal
+  - pyyaml
+  - pyearth
+  - pyflowline
+  # Visualization / optional extras
+  - matplotlib-base
+  - cartopy >=0.21.0
+  - cython
+  # Build and test tools
+  - pip
+  - setuptools
+  - wheel
+  - pytest
+  - pytest-cov
+  - pip:
+      - pyearthriver
