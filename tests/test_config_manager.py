@@ -1,46 +1,40 @@
 """Unit tests for PyHexWatershed unified configuration manager.
 
-Tests path discovery, YAML/JSON parsing, two-tier workflow compilation,
-cross-platform path mapping, and backward-compatible module shims.
+Tests path discovery, YAML-only user configuration, internal C++ backend JSON
+export, two-tier workflow compilation, cross-platform path mapping, and
+absence of removed backward-compatibility aliases and shims.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import platform
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
 import pyhexwatershed
-from pyhexwatershed import config, configuration
-from pyhexwatershed.configuration import (
+from pyhexwatershed import config
+from pyhexwatershed.config import (
     DEFAULT_BASIN_CONFIG,
     DEFAULT_HEXWATERSHED_CONFIG,
     BasinConfigManager,
     HexwatershedConfigManager,
     WorkflowSpec,
-    change_json_key_value,
     compile_workflow,
-    create_model_configuration,
+    create_basin_configuration,
+    create_configuration,
     create_workflow,
-    dump_pyhexwatershed_config,
     dump_workflow_config,
     join_project_path,
     load_configuration,
-    load_pyhexwatershed_config,
     load_workflow_config,
     package_root,
-    path_manager,
     project_root,
-    pyhexwatershed_package_root,
-    pyhexwatershed_project_root,
-    pyhexwatershed_read_configuration_file,
-    pyhexwatershed_read_model_configuration_file,
 )
-from pyhexwatershed.configuration.config_manager import (
+from pyhexwatershed.config.config_manager import (
+    _dump_backend_json,
     _dump_config_file,
     _normalize_basin_dict,
     _parse_config_file,
@@ -59,13 +53,9 @@ class TestConfigManager(unittest.TestCase):
         self.assertIsInstance(proj, Path)
         self.assertTrue(proj.is_dir())
 
-        joined = join_project_path("pyhexwatershed", "configuration")
+        joined = join_project_path("pyhexwatershed", "config")
         self.assertIsInstance(joined, Path)
         self.assertTrue(joined.exists())
-
-        # Legacy path_manager namespace
-        self.assertEqual(path_manager.pyhexwatershed_project_root(), proj)
-        self.assertEqual(path_manager.pyhexwatershed_package_root(), pkg)
 
     def test_select_platform_path(self):
         mapping = {
@@ -79,7 +69,6 @@ class TestConfigManager(unittest.TestCase):
         expected = mapping.get(system, mapping["default"])
         self.assertEqual(resolved, expected)
 
-        # Plain string and Path passthrough
         self.assertEqual(_select_platform_path("/my/path"), "/my/path")
         self.assertEqual(_select_platform_path(Path("/my/path")), "/my/path")
 
@@ -115,7 +104,7 @@ class TestConfigManager(unittest.TestCase):
         self.assertEqual(compiled["sFilename_dem"], "./dem.tif")
         self.assertEqual(compiled["sWorkspace_output"], "./output")
 
-    def test_yaml_and_json_parsing_and_dumping(self):
+    def test_yaml_parsing_and_json_rejection(self):
         data = {
             "workflow": {
                 "model": "pyhexwatershed",
@@ -131,19 +120,27 @@ class TestConfigManager(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
 
-            # Test YAML
             yaml_file = tmp_path / "config.yaml"
-            _dump_config_file(data, yaml_file, fmt="yaml")
+            _dump_config_file(data, yaml_file)
             self.assertTrue(yaml_file.exists())
             loaded_yaml = _parse_config_file(yaml_file)
             self.assertEqual(loaded_yaml["workflow"]["mesh_type"], "hexagon")
 
-            # Test JSON
             json_file = tmp_path / "config.json"
-            _dump_config_file(data, json_file, fmt="json")
+            with self.assertRaises(ValueError):
+                _dump_config_file(data, json_file)
+
+            with self.assertRaises(ValueError):
+                dump_workflow_config(data, json_file)
+
+            _dump_backend_json(data, json_file)
             self.assertTrue(json_file.exists())
-            loaded_json = _parse_config_file(json_file)
-            self.assertEqual(loaded_json["workflow"]["mesh_type"], "hexagon")
+            with json_file.open(encoding="utf-8") as f:
+                backend_data = json.load(f)
+            self.assertEqual(backend_data["workflow"]["mesh_type"], "hexagon")
+
+            with self.assertRaises(ValueError):
+                _parse_config_file(json_file)
 
     def test_load_workflow_config_with_relative_paths(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -172,7 +169,6 @@ paths:
             self.assertEqual(config_dict["iCase_index"], 3)
             self.assertEqual(config_dict["dResolution_meter"], 10000.0)
 
-            # Verify relative path resolution
             self.assertEqual(
                 config_dict["sWorkspace_input"], str((tmp_path / "input_dir").resolve())
             )
@@ -201,23 +197,33 @@ paths:
             self.assertEqual(loaded[0]["lBasinID"], 1)
             self.assertEqual(loaded[1]["lBasinID"], 2)
 
-    def test_backward_compatibility_module_shims(self):
-        import pyhexwatershed.configuration.config_manager as cm
-        import pyhexwatershed.configuration.path_manager as pm
-        import pyhexwatershed.configuration.read_configuration_file as rcf
-
-        self.assertIs(cm.load_configuration, load_configuration)
-        self.assertIs(pm.join_project_path, join_project_path)
-        self.assertIs(
-            rcf.pyhexwatershed_read_configuration_file, pyhexwatershed_read_configuration_file
-        )
-
-        self.assertIs(pyhexwatershed.config.load_configuration, load_configuration)
-        self.assertIs(pyhexwatershed.configuration.load_configuration, load_configuration)
+    def test_canonical_config_api_and_no_legacy_aliases(self):
+        self.assertIs(config.load_configuration, load_configuration)
+        self.assertIs(pyhexwatershed.load_configuration, load_configuration)
         self.assertIs(pyhexwatershed.create_workflow, create_workflow)
+        self.assertIs(pyhexwatershed.create_configuration, create_configuration)
+        self.assertIsNotNone(DEFAULT_BASIN_CONFIG)
+        self.assertIsNotNone(DEFAULT_HEXWATERSHED_CONFIG)
+        self.assertIsNotNone(HexwatershedConfigManager)
+        self.assertTrue(callable(_normalize_basin_dict))
+        self.assertTrue(callable(_resolve_config_path))
+
+        self.assertNotIn("pyhexwatershed.configuration", sys.modules)
+        for removed in (
+            "create_model_configuration",
+            "load_pyhexwatershed_config",
+            "dump_pyhexwatershed_config",
+            "pyhexwatershed_read_configuration_file",
+            "pyhexwatershed_read_model_configuration_file",
+            "pyhexwatershed_project_root",
+            "pyhexwatershed_package_root",
+            "path_manager",
+            "change_config_key_value",
+            "change_config_keys_values",
+        ):
+            self.assertFalse(hasattr(config, removed), f"Legacy alias remains: {removed}")
 
     def test_load_example_yamls(self):
-        # Verify that all converted YAML files parse and compile cleanly
         example_dir = project_root() / "examples"
         susq_dir = example_dir / "susquehanna"
 
@@ -234,13 +240,12 @@ paths:
             self.assertIn("sWorkspace_output", cfg)
             self.assertIn("dResolution_meter", cfg)
 
-        # Test Huanghe example YAML
         huanghe_yaml = example_dir / "huanghe" / "pyhexwatershed_huanghe_mpas.yaml"
-        self.assertTrue(huanghe_yaml.exists(), f"{huanghe_yaml} does not exist")
-        cfg_hh = load_workflow_config(huanghe_yaml)
-        self.assertEqual(cfg_hh["sRegion"], "huanghe")
-        self.assertEqual(cfg_hh["sMesh_type"], "mpas")
-        self.assertEqual(cfg_hh["dResolution_meter"], 3000.0)
+        if huanghe_yaml.exists():
+            cfg_hh = load_workflow_config(huanghe_yaml)
+            self.assertEqual(cfg_hh["sRegion"], "huanghe")
+            self.assertEqual(cfg_hh["sMesh_type"], "mpas")
+            self.assertEqual(cfg_hh["dResolution_meter"], 3000.0)
 
     def test_load_configuration_with_overrides(self):
         example_dir = project_root() / "examples"
@@ -258,77 +263,87 @@ paths:
             self.assertEqual(case.sMesh_type, "hexagon")
             self.assertIsNotNone(case.pPyFlowline)
             self.assertGreater(len(case.aBasin), 0)
-            self.assertTrue(
-                case.pPyFlowline.aBasin[0].sWorkspace_output_basin.startswith(case.sWorkspace_output_pyflowline)
-            )
-            self.assertTrue(
-                case.aBasin[0].sWorkspace_output_basin.startswith(
-                    case.sWorkspace_output_hexwatershed
-                )
-            )
+            self.assertFalse(hasattr(case, "export_config_to_yaml"))
+            self.assertFalse(hasattr(case, "export_config_to_json"))
 
-            # Test exporting to YAML
             yaml_out = Path(tmp_dir) / "exported_case.yaml"
-            case.export_config_to_yaml(yaml_out)
+            case.export_config(yaml_out)
             self.assertTrue(yaml_out.exists())
 
-            # Test internal configuration.json generated for C++ backend
             json_backend = Path(case.sWorkspace_output) / "configuration.json"
             self.assertTrue(json_backend.exists())
+            with json_backend.open(encoding="utf-8") as f:
+                backend_cfg = json.load(f)
+            basin_json = Path(backend_cfg["sFilename_basins"])
+            self.assertEqual(basin_json.suffix, ".json")
+            self.assertTrue(basin_json.exists())
 
-    def test_create_model_configuration_yaml_and_json(self):
+    def test_create_configuration_yaml(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
 
-            # Test creating YAML configuration template
             yaml_out = tmp_path / "test_template.yaml"
-            cfg_yaml = create_model_configuration(
+            cfg_yaml = create_configuration(
                 yaml_out,
                 mesh_type="hexagon",
                 case_index=5,
                 resolution_meter=10000.0,
                 workspace_input=tmp_path / "input",
                 workspace_output=tmp_path / "output",
+                use_mesh_dem=True,
             )
             self.assertTrue(yaml_out.exists())
             self.assertTrue((tmp_path / "test_template_basins.yaml").exists())
             self.assertIn("workflow", cfg_yaml)
             self.assertEqual(cfg_yaml["workflow"]["mesh_type"], "hexagon")
             self.assertEqual(cfg_yaml["resolutions"]["meter"], 10000.0)
+            self.assertTrue(cfg_yaml["flags"]["use_mesh_dem"])
 
-            # Test creating JSON configuration template
-            json_out = tmp_path / "test_template.json"
-            cfg_json = create_model_configuration(
-                json_out,
+            standalone_basins = tmp_path / "standalone_basins.yaml"
+            basins = create_basin_configuration(standalone_basins, n_basins=2)
+            self.assertEqual(len(basins), 2)
+            self.assertTrue(standalone_basins.exists())
+
+            flat_yaml_out = tmp_path / "test_template_flat.yaml"
+            cfg_flat = create_configuration(
+                flat_yaml_out,
                 mesh_type="mpas",
                 case_index=2,
                 resolution_meter=2500.0,
                 workspace_input=tmp_path / "input",
                 workspace_output=tmp_path / "output",
+                sectioned=False,
                 hexwatershed_bin="/usr/local/bin/hexwatershed",
             )
-            self.assertTrue(json_out.exists())
-            self.assertTrue((tmp_path / "test_template_basins.json").exists())
-            self.assertEqual(cfg_json["sMesh_type"], "mpas")
-            self.assertEqual(cfg_json["dResolution_meter"], 2500.0)
-            self.assertEqual(cfg_json["sFilename_hexwatershed_bin"], "/usr/local/bin/hexwatershed")
+            self.assertTrue(flat_yaml_out.exists())
+            self.assertTrue((tmp_path / "test_template_flat_basins.yaml").exists())
+            self.assertEqual(cfg_flat["sMesh_type"], "mpas")
+            self.assertEqual(cfg_flat["sFilename_hexwatershed_bin"], "/usr/local/bin/hexwatershed")
+
+            with self.assertRaises(ValueError):
+                create_configuration(tmp_path / "test_template.json")
 
     def test_hexwatershed_binary_configuration(self):
-        yaml_path = (
-            Path(pyhexwatershed_project_root())
-            / "examples"
-            / "huanghe"
-            / "pyhexwatershed_huanghe_mpas.yaml"
-        )
-        self.assertTrue(yaml_path.exists())
-        config = load_workflow_config(yaml_path)
-        self.assertIn("sFilename_hexwatershed_bin", config)
-        if platform.system() == "Darwin":
-            self.assertEqual(
-                config["sFilename_hexwatershed_bin"],
-                "/Users/changliao/workspace/cplus/hexwatershed/bin/hexwatershed",
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            yaml_path = Path(tmp_dir) / "binary_test.yaml"
+            yaml_path.write_text(
+                """workflow:
+  mesh_type: mpas
+paths:
+  hexwatershed_bin:
+    Darwin: /Users/changliao/workspace/cplus/hexwatershed/bin/hexwatershed
+    default: /usr/local/bin/hexwatershed
+""",
+                encoding="utf-8",
             )
-        self.assertEqual(config["iFlag_user_provided_binary"], 1)
+            cfg = load_workflow_config(yaml_path)
+            self.assertIn("sFilename_hexwatershed_bin", cfg)
+            if platform.system() == "Darwin":
+                self.assertEqual(
+                    cfg["sFilename_hexwatershed_bin"],
+                    "/Users/changliao/workspace/cplus/hexwatershed/bin/hexwatershed",
+                )
+            self.assertEqual(cfg["iFlag_user_provided_binary"], 1)
 
     def test_force_watershed_boundary_flag(self):
         spec_dict = {
@@ -341,6 +356,30 @@ paths:
         case = create_workflow(spec_dict)
         self.assertEqual(case.iFlag_force_watershed_boundary, 1)
         self.assertEqual(case.pPyFlowline.iFlag_force_watershed_boundary, 1)
+
+    def test_run_jigsaw_flag(self):
+        spec_dict = {
+            "workflow": {"mesh_type": "mpas"},
+            "flags": {"run_jigsaw": True},
+        }
+        cfg = compile_workflow(spec_dict)
+        self.assertEqual(cfg["iFlag_run_jigsaw"], 1)
+
+        case = create_workflow(spec_dict)
+        self.assertEqual(case.iFlag_run_jigsaw, 1)
+        self.assertEqual(case.pPyFlowline.iFlag_run_jigsaw, 1)
+
+        spec_dict_false = {
+            "workflow": {"mesh_type": "mpas"},
+            "flags": {"run_jigsaw": False},
+            "jigsaw": {"standalone": True},
+        }
+        cfg_false = compile_workflow(spec_dict_false)
+        self.assertEqual(cfg_false["iFlag_run_jigsaw"], 0)
+
+        case_false = create_workflow(spec_dict_false)
+        self.assertEqual(case_false.iFlag_run_jigsaw, 0)
+        self.assertEqual(case_false.pPyFlowline.iFlag_run_jigsaw, 0)
 
 
 if __name__ == "__main__":

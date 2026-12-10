@@ -1,5 +1,6 @@
 {
-    "python.pythonPath": "/qfs/people/liao313/.conda/envs/hexwatershedenv/bin/python",
+    "python.defaultInterpreterPath": "/Users/changliao/miniforge3/envs/pyflowline/bin/python",
+    "python.terminal.activateEnvironment": true,
     "python-envs.defaultEnvManager": "ms-python.python:conda",
     "python-envs.defaultPackageManager": "ms-python.python:conda"
 }

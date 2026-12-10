@@ -3,7 +3,7 @@ import sys
 from os.path import realpath
 from pathlib import Path
 
-from pyhexwatershed.configuration import load_configuration
+from pyhexwatershed.config import load_configuration
 
 # ===========================
 # setup workspace path
@@ -14,7 +14,7 @@ sWorkspace_input = str(Path(sPath_data) / "input")
 sWorkspace_output = str(Path(sPath_data) / "output")
 
 # ===================================
-# YAML workflow configuration file (auto-resolves .yaml / .yml / .json)
+# YAML workflow configuration file (auto-resolves .yaml / .yml)
 # ===================================
 sFilename_configuration_in = realpath(
     sPath_parent + "/examples/susquehanna/pyhexwatershed_susquehanna_hexagon.yaml"
@@ -61,7 +61,7 @@ for iResolution in range(1, nResolution + 1):
             aCell_out = oPyhexwatershed.assign_elevation_to_cells()
             aCell_new = oPyhexwatershed.update_outlet(aCell_origin)
             oPyhexwatershed.pPyFlowline.export()
-            oPyhexwatershed.export_config_to_json()
+            oPyhexwatershed.export_config()
             oPyhexwatershed.run_hexwatershed()
             oPyhexwatershed.analyze()
             oPyhexwatershed.export()

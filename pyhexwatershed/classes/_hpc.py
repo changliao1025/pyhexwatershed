@@ -1,7 +1,7 @@
 import os
-from pathlib import Path
 import stat
 import sys
+from pathlib import Path
 
 from pyearth.system.python.get_python_environment import get_python_environment
 
@@ -13,7 +13,9 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
     sConda_env_path, sConda_env_name, _ = get_python_environment()
 
     # part 1 python script
-    sFilename_pyhexwatershed = os.path.join(str(Path(self.sWorkspace_output)), "run_pyhexwatershed.py")
+    sFilename_pyhexwatershed = os.path.join(
+        str(Path(self.sWorkspace_output)), "run_pyhexwatershed.py"
+    )
     ofs_pyhexwatershed = open(sFilename_pyhexwatershed, "w")
 
     sLine = f"#!/qfs/people/liao313/.conda/envs/{sConda_env_name}/bin/python3\n"
@@ -24,12 +26,12 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
     ofs_pyhexwatershed.write(sLine)
     sLine = f'os.environ["LD_LIBRARY_PATH"] = "{sConda_env_path}/lib:${{LD_LIBRARY_PATH}}"\n'
     ofs_pyhexwatershed.write(sLine)
-    sLine = "from pyhexwatershed.configuration.read_configuration_file import pyhexwatershed_read_configuration_file\n"
+    sLine = "from pyhexwatershed.config import load_configuration\n"
     ofs_pyhexwatershed.write(sLine)
     sLine = f'sFilename_configuration_in = "{self.sFilename_model_configuration}"\n'
     ofs_pyhexwatershed.write(sLine)
     sLine = (
-        f"oPyhexwatershed = pyhexwatershed_read_configuration_file(sFilename_configuration_in,"
+        f"oPyhexwatershed = load_configuration(sFilename_configuration_in,"
         f"iCase_index_in={self.iCase_index},"
         f"iFlag_stream_burning_topology_in={self.iFlag_stream_burning_topology},"
         f"iFlag_elevation_profile_in={self.iFlag_elevation_profile},"
@@ -88,7 +90,7 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
         pass
     sLine = "oPyhexwatershed.pPyFlowline.pyflowline_export()\n"
     ofs_pyhexwatershed.write(sLine)
-    sLine = "oPyhexwatershed.pyhexwatershed_export_config_to_json()\n"
+    sLine = "oPyhexwatershed.pyhexwatershed_export_config()\n"
     ofs_pyhexwatershed.write(sLine)
     sLine = "oPyhexwatershed.pyhexwatershed_run_hexwatershed()\n"
     ofs_pyhexwatershed.write(sLine)

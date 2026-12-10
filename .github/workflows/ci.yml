@@ -1,0 +1,70 @@
+name: CI Tests
+
+on:
+  push:
+    branches: [ main, development ]
+  pull_request:
+    branches: [ main, development ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: py${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.11"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Micromamba
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: pyhexwatershed-test
+          init-shell: bash
+          condarc: |
+            channels:
+              - conda-forge
+              - nodefaults
+          create-args: >-
+            python=${{ matrix.python-version }}
+            numpy
+            gdal
+            pyyaml
+            pyearth
+            pyflowline
+            pytest
+            pytest-cov
+            wheel
+            setuptools
+          cache-environment: true
+          cache-environment-key: micromamba-${{ runner.os }}-py${{ matrix.python-version }}-${{ hashFiles('pyproject.toml', 'setup.py') }}
+
+      - name: Install Package and Dependencies
+        shell: bash -el {0}
+        run: |
+          pip install pyearthriver
+          pip install --no-build-isolation --no-deps -e .
+
+      - name: Run Test Suite
+        shell: bash -el {0}
+        run: |
+          pytest -ra -v --cov=pyhexwatershed --cov-report=xml tests/
+
+      - name: Upload Coverage Report
+        uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        with:
+          name: coverage-report
+          path: coverage.xml
+          retention-days: 7

@@ -52,7 +52,7 @@ except ImportError:
     reproject_coordinates = None
     reproject_coordinates_batch = None
 
-from pyearth.gis.gdal.read.raster.gdal_read_geotiff_file import gdal_read_geotiff_file
+from pyearth.gis.gdal.read.raster.gdal_read_raster_file import gdal_read_raster_file
 
 try:
     from pyearth.toolbox.conversion.convert_vector_format import convert_vector_format
@@ -94,6 +94,36 @@ else:
 from ._hpc import _pyhexwatershed_create_hpc_job, _pyhexwatershed_submit_hpc_job
 
 
+def filter_valid_elevation(data, missing_val=None):
+    """
+    Filter valid elevation pixels by removing NaNs, infinities,
+    specified missing values, and nodata sentinels (-9999.0, <= -9990.0).
+
+    Args:
+        data: Array-like or numeric elevation data.
+        missing_val: Optional missing value sentinel defined in the raster metadata.
+
+    Returns:
+        np.ndarray: 1D array of valid float64 elevation values.
+    """
+    if data is None or len(data) == 0:
+        return np.array([], dtype=np.float64)
+    arr = np.asarray(data, dtype=np.float64).ravel()
+    mask = ~np.isnan(arr) & ~np.isinf(arr)
+    if missing_val is not None:
+        try:
+            m_val = float(missing_val)
+            if not np.isnan(m_val):
+                mask = mask & (arr != m_val) & (np.abs(arr - m_val) > 1e-4)
+        except (ValueError, TypeError):
+            pass
+    mask = mask & (arr != -9999.0) & (arr > -9990.0)
+    return arr[mask]
+
+
+_filter_valid_elevation = filter_valid_elevation
+
+
 class hexwatershedcase:
 
     iFlag_profile = 0
@@ -107,6 +137,7 @@ class hexwatershedcase:
     iFlag_create_mesh = 1
     iFlag_mesh_boundary = 0
     iFlag_force_watershed_boundary = 0
+    iFlag_run_jigsaw = 0
     iFlag_simplification = 0
     iFlag_intersect = 0
     iFlag_merge_reach = 1
@@ -131,6 +162,9 @@ class hexwatershedcase:
     sFilename_mesh = ""
     sFilename_mesh_info = ""
     sFilename_mesh_boundary = ""
+    sFilename_jigsaw_mesh_netcdf = ""
+    sFilename_jigsaw_configuration = ""
+    aConfig_jigsaw = None
     sFilename_flowline_info = ""
     sFilename_basins = ""
     sFilename_hexwatershed_bin = ""
@@ -156,6 +190,7 @@ class hexwatershedcase:
     sWorkspace_input = ""
     sWorkspace_output_pyflowline = ""
     sWorkspace_output_hexwatershed = ""
+    sWorkspace_output_jigsaw = ""
     sWorkspace_model_region = ""  # is this variable used?
     aBasin: list = []
 
@@ -231,7 +266,9 @@ class hexwatershedcase:
             self.iFlag_evaluation = int(aConfig_in["iFlag_evaluation"])
 
         if "iFlag_export_individual_watershed" in aConfig_in:
-            self.iFlag_export_individual_watershed = int(aConfig_in["iFlag_export_individual_watershed"])
+            self.iFlag_export_individual_watershed = int(
+                aConfig_in["iFlag_export_individual_watershed"]
+            )
 
         if "iFlag_multiple_outlet" in aConfig_in:
             self.iFlag_multiple_outlet = int(aConfig_in["iFlag_multiple_outlet"])
@@ -264,6 +301,11 @@ class hexwatershedcase:
         else:
             self.iFlag_force_watershed_boundary = 0
 
+        if "iFlag_run_jigsaw" in aConfig_in:
+            self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
+        else:
+            self.iFlag_run_jigsaw = 0
+
         if "iFlag_user_provided_binary" in aConfig_in:
             self.iFlag_user_provided_binary = int(aConfig_in["iFlag_user_provided_binary"])
         else:
@@ -291,6 +333,17 @@ class hexwatershedcase:
 
         if "sFilename_mesh_netcdf" in aConfig_in:
             self.sFilename_mesh_netcdf = aConfig_in["sFilename_mesh_netcdf"]
+
+        if "sFilename_jigsaw_mesh_netcdf" in aConfig_in:
+            self.sFilename_jigsaw_mesh_netcdf = aConfig_in["sFilename_jigsaw_mesh_netcdf"]
+
+        if "sFilename_jigsaw_configuration" in aConfig_in:
+            self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
+
+        if "aConfig_jigsaw" in aConfig_in:
+            self.aConfig_jigsaw = aConfig_in["aConfig_jigsaw"]
+        elif "jigsaw" in aConfig_in and isinstance(aConfig_in["jigsaw"], dict):
+            self.aConfig_jigsaw = aConfig_in["jigsaw"]
 
         if "sFilename_mesh_boundary" in aConfig_in:
             self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]
@@ -424,6 +477,9 @@ class hexwatershedcase:
         self.sWorkspace_output_pyflowline = sPath
         Path(sPath).mkdir(parents=True, exist_ok=True)
 
+        sPath = str(Path(self.sWorkspace_output) / "jigsaw")
+        self.sWorkspace_output_jigsaw = sPath
+
         self.sFilename_mesh = os.path.join(
             str(Path(self.sWorkspace_output_pyflowline)), sMesh_type + ".geojson"
         )
@@ -476,27 +532,48 @@ class hexwatershedcase:
 
         return sJson
 
-    def pyhexwatershed_export_config(self, sFilename_out=None, fmt=None):
-        """Export the model configuration to JSON or YAML."""
-        # Determine format (default to json since HexWatershed C++ binary requires JSON)
-        if fmt is None:
-            if sFilename_out is not None:
-                ext = Path(sFilename_out).suffix.lower()
-                fmt = "yaml" if ext in (".yaml", ".yml") else "json"
-            else:
-                fmt = "json"
+    def _export_backend_json(self, sFilename_out=None):
+        """Internal helper: write runtime configuration.json and configuration_basin.json for C++."""
+        from pyhexwatershed.config.config_manager import _dump_backend_json
 
-        # Export basin config from pyflowline in the requested format
+        # Serialize pyflowline's basin objects directly to JSON for the HexWatershed C++ binary,
+        # decoupling C++ backend JSON generation from pyflowline's YAML-only config API.
+        sFilename_basins_json = os.path.join(self.sWorkspace_output, "configuration_basin.json")
+        basins_src = getattr(self.pPyFlowline, "aBasin", None) or self.aBasin
+        basin_dicts = [json.loads(pBasin.tojson()) for pBasin in basins_src]
+        _dump_backend_json(basin_dicts, Path(sFilename_basins_json))
+
+        aSkip = [
+            "aBasin",
+            "aFlowline_simplified",
+            "aFlowline_conceptual",
+            "aCellID_outlet",
+            "aCell",
+            "pPyFlowline",
+        ]
+        obj_backend = self.__dict__.copy()
+        for sKey in aSkip:
+            obj_backend.pop(sKey, None)
+        obj_backend["sFilename_basins"] = sFilename_basins_json
+
+        sFilename_json_backend = (
+            sFilename_out
+            if sFilename_out is not None
+            else os.path.join(self.sWorkspace_output, "configuration.json")
+        )
+        obj_backend["sFilename_model_configuration"] = sFilename_json_backend
+
+        _dump_backend_json(obj_backend, Path(sFilename_json_backend))
+        return sFilename_json_backend
+
+    def pyhexwatershed_export_config(self, sFilename_out=None):
+        """Export the model configuration to YAML and refresh backend configuration.json."""
         if hasattr(self.pPyFlowline, "pyflowline_export_basin_config"):
-            self.pPyFlowline.pyflowline_export_basin_config(fmt=fmt)
-        elif hasattr(self.pPyFlowline, "pyflowline_export_basin_config_to_json"):
-            self.pPyFlowline.pyflowline_export_basin_config_to_json()
+            self.pPyFlowline.pyflowline_export_basin_config()
 
         self.sFilename_basins = getattr(self.pPyFlowline, "sFilename_basins", self.sFilename_basins)
-
-        ext = ".json" if fmt == "json" else ".yaml"
         self.sFilename_model_configuration = os.path.join(
-            self.sWorkspace_output, f"configuration{ext}"
+            self.sWorkspace_output, "configuration.yaml"
         )
 
         sFilename_configuration = (
@@ -516,21 +593,12 @@ class hexwatershedcase:
         for sKey in aSkip:
             obj.pop(sKey, None)
 
-        from pyhexwatershed.configuration.config_manager import _dump_config_file
+        from pyhexwatershed.config.config_manager import _dump_config_file
 
-        _dump_config_file(obj, Path(sFilename_configuration), fmt=fmt)
+        _dump_config_file(obj, Path(sFilename_configuration))
 
-        # Always ensure configuration.json exists in sWorkspace_output for the C++ backend,
-        # with sFilename_basins pointing to a JSON basin configuration
-        obj_backend = obj.copy()
-        if fmt != "json":
-            if hasattr(self.pPyFlowline, "pyflowline_export_basin_config_to_json"):
-                self.pPyFlowline.pyflowline_export_basin_config_to_json()
-                obj_backend["sFilename_basins"] = getattr(
-                    self.pPyFlowline, "sFilename_basins", self.sFilename_basins
-                )
-        sFilename_json_backend = os.path.join(self.sWorkspace_output, "configuration.json")
-        _dump_config_file(obj_backend, Path(sFilename_json_backend), fmt="json")
+        # Always ensure configuration.json exists in sWorkspace_output for the C++ backend
+        self._export_backend_json()
 
         if sFilename_out is not None and sFilename_out != self.sFilename_model_configuration:
             try:
@@ -539,14 +607,6 @@ class hexwatershedcase:
                 pass
 
         return
-
-    def pyhexwatershed_export_config_to_yaml(self, sFilename_out=None):
-        """Export the model configuration to a YAML file."""
-        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out, fmt="yaml")
-
-    def pyhexwatershed_export_config_to_json(self, sFilename_out=None):
-        """Export the model configuration to a JSON file (required for HexWatershed C++ binary)."""
-        return self.pyhexwatershed_export_config(sFilename_out=sFilename_out, fmt="json")
 
     def pyhexwatershed_setup(self):
         print("Started setting up model")
@@ -640,6 +700,11 @@ class hexwatershedcase:
         print("Started running pyflowline")
         ptimer.start()
         aCell_out = self.pPyFlowline.pyflowline_run()
+        if (
+            hasattr(self.pPyFlowline, "sFilename_mpas_mesh_netcdf")
+            and self.pPyFlowline.sFilename_mpas_mesh_netcdf
+        ):
+            self.sFilename_mesh_netcdf = self.pPyFlowline.sFilename_mpas_mesh_netcdf
         ptimer.stop()
         sys.stdout.flush()
         return aCell_out
@@ -714,21 +779,36 @@ class hexwatershedcase:
             pDataset_vector = ogr.Open(sFilename_preprocessed, gdal.GA_ReadOnly)
             pLayer_vector = pDataset_vector.GetLayer(0)
             aElevation = {}
+            aElevation_profile0 = {}
             try:
                 for feature in pLayer_vector:
                     lCellID = int(feature.GetField("cellid"))
                     dummy = feature.GetField(sField_name)
                     dElevation = -9999.0 if dummy is None else float(dummy)
                     aElevation[lCellID] = dElevation
+                    if self.iFlag_elevation_profile == 1:
+                        dummy_p0 = feature.GetField("elevation_profile0")
+                        if dummy_p0 is None:
+                            dummy_p0 = feature.GetField("dElevation_profile0")
+                        if dummy_p0 is not None:
+                            aElevation_profile0[lCellID] = float(dummy_p0)
             except Exception as e:
                 print(f"Error reading elevation from {sFilename_preprocessed}: {e}")
 
             pDataset_vector = None
             for idx, pCell in enumerate(aCell_in):
                 if pCell.lCellID in aElevation:
-                    pCell.dElevation_mean = aElevation[pCell.lCellID]
+                    dElev = aElevation[pCell.lCellID]
+                    pCell.dElevation_mean = dElev
+                    pCell.dz = dElev
+                    if self.iFlag_elevation_profile == 1:
+                        pCell.dElevation_profile0 = aElevation_profile0.get(pCell.lCellID, dElev)
+                        pCell.aElevation_profile = [pCell.dElevation_profile0] * 10
                 else:
                     pCell.dElevation_mean = -9999.0
+                    if self.iFlag_elevation_profile == 1:
+                        pCell.dElevation_profile0 = -9999.0
+                        pCell.aElevation_profile = [-9999.0] * 10
 
             print(f"Finished assigning preprocessed elevation in {ptimer.stop():.2f} seconds")
             return
@@ -745,7 +825,7 @@ class hexwatershedcase:
         pSrs = osr.SpatialReference()
         pSrs.ImportFromEPSG(4326)  # WGS84 lat/lon
         pDataset_elevation = gdal.Open(sFilename_dem_in, gdal.GA_ReadOnly)
-        dummy = gdal_read_geotiff_file(sFilename_dem_in)
+        dummy = gdal_read_raster_file(sFilename_dem_in)
 
         aDem_in = dummy["dataOut"]
         dPixelWidth = dummy["pixelWidth"]
@@ -760,10 +840,13 @@ class hexwatershedcase:
             dMissing_value = dummy["missingValue"]
         # pGeotransform = dummy['geotransform']
         pProjection = dummy["projection"]
-        pSpatialRef_target = dummy.get("spatialReference")
+        pSpatialRef_target = dummy.get("spatial_reference") or dummy.get("spatialReference")
         if pSpatialRef_target is None:
             pSpatialRef_target = osr.SpatialReference()
-            pSpatialRef_target.ImportFromWkt(pProjection)
+            if pProjection:
+                pSpatialRef_target.ImportFromWkt(pProjection)
+            else:
+                pSpatialRef_target.ImportFromEPSG(4326)
         # transform = osr.CoordinateTransformation(pSrs, pSpatialRef_target)
         # get raster extent
         dX_left = dOriginX
@@ -772,42 +855,62 @@ class hexwatershedcase:
         dY_bot = dOriginY + nrow * pPixelHeight
         aCell_dict = dict()
         lCellIndex = 0
-        if iFlag_resample_method == 1:
-            # the nearest resample method
 
-            for pCell in aCell_in:
-                dX_out, dY_out = reproject_coordinates(
-                    pCell.dLongitude_center_degree,
-                    pCell.dLatitude_center_degree,
-                    pSrs,
-                    pSpatialRef_target,
-                )
-                lColumn_index = int((dX_out - dX_left) / dPixelWidth)
-                lRow_index = int((dY_top - dY_out) / dPixelWidth)
+        if iFlag_resample_method == 2:
+            # Method 2: Polygon-based zonal extraction.
+            # Try batch raster extraction via URaster first (much faster).
+            use_uraster = False
+            raw_extracted = None
+            sFilename_mesh = getattr(self.pPyFlowline, "sFilename_mesh", self.sFilename_mesh)
+            if not os.path.exists(sFilename_mesh) and os.path.exists(self.sFilename_mesh):
+                sFilename_mesh = self.sFilename_mesh
 
-                if (
-                    lColumn_index >= ncolumn
-                    or lColumn_index < 0
-                    or lRow_index >= nrow
-                    or lRow_index < 0
-                ):
-                    # this pixel is out of bound
-                    continue
-                else:
-                    dElevation = aDem_in[lRow_index, lColumn_index]
-                    if dElevation != dMissing_value:
+            if os.path.exists(sFilename_mesh):
+                try:
+                    from uraster import URaster
+
+                    pRaster = URaster(
+                        {
+                            "sFilename_source_mesh": sFilename_mesh,
+                            "aFilename_source_raster": [sFilename_dem_in],
+                            "sField_unique_id": "cellid",
+                        }
+                    )
+                    raw_extracted = pRaster.extract_raster_data()
+                    if raw_extracted and len(raw_extracted) > 0:
+                        use_uraster = True
+                except Exception as e:
+                    print(f"URaster extraction unavailable ({e}), falling back to GDAL warp.")
+                    use_uraster = False
+
+            fracs = (np.arange(10, dtype=np.float64) + 1.0) / 10.0
+
+            if use_uraster and raw_extracted is not None:
+                for pCell in aCell_in:
+                    pixels = raw_extracted.get(pCell.lCellID)
+                    if pixels is None:
+                        pixels = raw_extracted.get(str(pCell.lCellID))
+                    if pixels is None:
+                        pixels = raw_extracted.get(int(pCell.lCellID))
+                    valid_pixels = _filter_valid_elevation(pixels, dMissing_value)
+
+                    if len(valid_pixels) > 0:
+                        dElevation = float(np.mean(valid_pixels))
                         pCell.dElevation_mean = dElevation
                         pCell.dz = dElevation
+                        if self.iFlag_elevation_profile == 1:
+                            aProfile = [float(x) for x in np.quantile(valid_pixels, fracs)]
+                            pCell.aElevation_profile = aProfile
+                            pCell.dElevation_profile0 = float(aProfile[0])
                         aCell_dict[pCell.lCellID] = lCellIndex
-                        lCellIndex = lCellIndex + 1
-
+                        lCellIndex += 1
                     else:
                         pCell.dElevation_mean = -9999.0
-                        pass
-            pass
-
-        else:
-            if iFlag_resample_method == 2:
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = -9999.0
+                            pCell.aElevation_profile = [-9999.0] * 10
+            else:
+                # Fallback to per-cell GDAL warp clipping
                 for pCell in aCell_in:
                     nVertex = pCell.nVertex
                     ring = ogr.Geometry(ogr.wkbLinearRing)
@@ -816,7 +919,6 @@ class hexwatershedcase:
                     for j in range(nVertex):
                         aX.append(pCell.aVertex[j].dLongitude_degree)
                         aY.append(pCell.aVertex[j].dLatitude_degree)
-                        pass
                     aX.append(pCell.aVertex[0].dLongitude_degree)
                     aY.append(pCell.aVertex[0].dLatitude_degree)
                     aX_out, aY_out = reproject_coordinates_batch(aX, aY, pSrs, pSpatialRef_target)
@@ -824,11 +926,9 @@ class hexwatershedcase:
                         x1 = aX_out[j]
                         y1 = aY_out[j]
                         ring.AddPoint(x1, y1)
-                        pass
 
                     pPolygon = ogr.Geometry(ogr.wkbPolygon)
                     pPolygon.AddGeometry(ring)
-                    # pPolygon.AssignSpatialReference(pSpatialRef_target)
                     if os.path.exists(sFilename_shapefile_cut):
                         os.remove(sFilename_shapefile_cut)
 
@@ -846,7 +946,6 @@ class hexwatershedcase:
                     newGeoTransform = (minX, dPixelWidth, 0, maxY, 0, -dPixelWidth)
 
                     if minX > dX_right or maxX < dX_left or minY > dY_top or maxY < dY_bot:
-                        # this polygon is out of bound
                         continue
                     else:
                         pDataset_clip = pDriver_memory.Create(
@@ -865,20 +964,61 @@ class hexwatershedcase:
                         pDataset_clip = gdal.Warp("", pDataset_elevation, options=pWrapOption)
                         pBand = pDataset_clip.GetRasterBand(1)
                         aData_out = pBand.ReadAsArray(0, 0, iNewWidth, iNewHeigh)
-                        aElevation = aData_out[np.where(aData_out != dMissing_value)]
-                        if len(aElevation) > 0 and np.mean(aElevation) != -9999:
+                        aElevation = _filter_valid_elevation(aData_out, dMissing_value)
+                        if len(aElevation) > 0:
                             dElevation = float(np.mean(aElevation))
                             pCell.dElevation_mean = dElevation
                             pCell.dz = dElevation
+                            if self.iFlag_elevation_profile == 1:
+                                aProfile = [float(x) for x in np.quantile(aElevation, fracs)]
+                                pCell.aElevation_profile = aProfile
+                                pCell.dElevation_profile0 = float(aProfile[0])
                             aCell_dict[pCell.lCellID] = lCellIndex
-                            lCellIndex = lCellIndex + 1
+                            lCellIndex += 1
                         else:
                             pCell.dElevation_mean = -9999.0
-                            pass
+                            if self.iFlag_elevation_profile == 1:
+                                pCell.dElevation_profile0 = -9999.0
+                                pCell.aElevation_profile = [-9999.0] * 10
+        elif iFlag_resample_method == 1:
+            # Method 1: Nearest neighbor center point sampling
+            for pCell in aCell_in:
+                dX_out, dY_out = reproject_coordinates(
+                    pCell.dLongitude_center_degree,
+                    pCell.dLatitude_center_degree,
+                    pSrs,
+                    pSpatialRef_target,
+                )
+                lColumn_index = int((dX_out - dX_left) / dPixelWidth)
+                lRow_index = int((dY_top - dY_out) / dPixelWidth)
 
-            else:
-                # other resampling method
-                pass
+                if (
+                    lColumn_index >= ncolumn
+                    or lColumn_index < 0
+                    or lRow_index >= nrow
+                    or lRow_index < 0
+                ):
+                    continue
+                else:
+                    dElevation = aDem_in[lRow_index, lColumn_index]
+                    valid_arr = _filter_valid_elevation([dElevation], dMissing_value)
+                    if len(valid_arr) > 0:
+                        dElev = float(valid_arr[0])
+                        pCell.dElevation_mean = dElev
+                        pCell.dz = dElev
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = dElev
+                            pCell.aElevation_profile = [dElev] * 10
+                        aCell_dict[pCell.lCellID] = lCellIndex
+                        lCellIndex += 1
+                    else:
+                        pCell.dElevation_mean = -9999.0
+                        if self.iFlag_elevation_profile == 1:
+                            pCell.dElevation_profile0 = -9999.0
+                            pCell.aElevation_profile = [-9999.0] * 10
+        else:
+            # other resampling method
+            pass
 
         # update neighbor because not all cells have elevation now
 
@@ -974,6 +1114,8 @@ class hexwatershedcase:
     def pyhexwatershed_generate_bash_script(self):
         sName = "configuration.json"
         sFilename_configuration = os.path.join(self.sWorkspace_output, sName)
+        if not os.path.exists(sFilename_configuration):
+            self._export_backend_json()
         os.chdir(self.sWorkspace_output_hexwatershed)
         # determine the system platform
         # Determine the appropriate executable name for the platform
@@ -1049,7 +1191,7 @@ class hexwatershedcase:
             self.sWorkspace_output_hexwatershed, "domain.txt"
         )
         try:
-            with open(sFilename_domain_characteristics, "r") as f:
+            with open(sFilename_domain_characteristics) as f:
                 for sLine in f:
                     if "Total number of outlets:" in sLine:
                         parts = sLine.split(":")
@@ -1426,6 +1568,10 @@ class hexwatershedcase:
             ]
 
         aVariable_type = [1, 1, 2, 2, 2, 2, 2]
+        if self.iFlag_elevation_profile == 1:
+            aVariable_json.extend(["dElevation_profile", "dSlope_profile"])
+            aVariable_geojson.extend(["elevation_profile", "slope_profile"])
+            aVariable_type.extend([2, 2])
         export_json_to_geojson_polygon(
             sFilename_json, sFilename_geojson, aVariable_json, aVariable_geojson, aVariable_type
         )
@@ -1457,7 +1603,5 @@ class hexwatershedcase:
     export = pyhexwatershed_export
     change_model_parameter = pyhexwatershed_change_model_parameter
     export_config = pyhexwatershed_export_config
-    export_config_to_json = pyhexwatershed_export_config_to_json
-    export_config_to_yaml = pyhexwatershed_export_config_to_yaml
     postrun = pyhexwatershed_postrun
     evaluate = pyhexwatershed_evaluate
