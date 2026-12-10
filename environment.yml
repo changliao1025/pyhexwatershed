@@ -7,7 +7,7 @@ dependencies:
   - numpy
   - gdal
   - pyyaml
-  - pyearth
+  - pyearth>=0.2.7
   - pyflowline
   # Build and test tools
   - pip
@@ -15,5 +15,3 @@ dependencies:
   - wheel
   - pytest
   - pytest-cov
-  - pip:
-      - pyearthriver
