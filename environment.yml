@@ -9,9 +9,6 @@ dependencies:
   - pyyaml
   - pyearth
   - pyflowline
-  # Visualization / optional extras
-  - matplotlib-base
-  - cython
   # Build and test tools
   - pip
   - setuptools
