@@ -556,6 +556,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "use_shapefile_extent": "iFlag_use_shapefile_extent",
             "run_jigsaw": "iFlag_run_jigsaw",
             "iFlag_run_jigsaw": "iFlag_run_jigsaw",
+            "process_coastline": "iFlag_process_coastline",
         }
         for flag_k, native_k in flag_map.items():
             if flag_k in flags and flags[flag_k] is not None:
@@ -674,6 +675,26 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         ):
             if k in native and native[k] is not None and k not in j_cfg:
                 j_cfg[k] = native[k]
+
+    # Section 8: preprocessing (forwarded to pyflowline's flowlinecase)
+    preprocessing = raw.get("preprocessing")
+    wf_section = workflow if isinstance(workflow, dict) else {}
+    prep_dict = dict(preprocessing) if isinstance(preprocessing, dict) else {}
+    if "process_coastline" in prep_dict and prep_dict["process_coastline"] is not None:
+        native["iFlag_process_coastline"] = int(bool(prep_dict["process_coastline"]))
+    elif "process_coastline" in wf_section and wf_section["process_coastline"] is not None:
+        native["iFlag_process_coastline"] = int(bool(wf_section["process_coastline"]))
+
+    if prep_dict or native.get("iFlag_process_coastline", 1) == 1:
+        res_section = resolutions if isinstance(resolutions, dict) else {}
+        paths_section = paths if isinstance(paths, dict) else {}
+        for res_key in ("ocean_km", "land_km", "coastline_km"):
+            if res_key in res_section and res_key not in prep_dict:
+                prep_dict[res_key] = res_section[res_key]
+        for path_key in ("naturalearth_land", "land_vector", "region_geometry"):
+            if path_key in paths_section and path_key not in prep_dict:
+                prep_dict[path_key] = _select_platform_path(paths_section[path_key])
+        native["aConfig_preprocessing"] = prep_dict
 
     # Date normalization
     if not native.get("sDate"):
