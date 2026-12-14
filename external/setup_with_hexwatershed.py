@@ -188,5 +188,5 @@ setup(
     install_requires=REQUIRED,
     cmdclass={"build_external": build_external},
     classifiers=CLASSIFY,
-    extras_require={"visualization": ["cython", "matplotlib", "cartopy>=0.21.0"]},
+    extras_require={"visualization": ["matplotlib", "cartopy>=0.21.0"]},
 )

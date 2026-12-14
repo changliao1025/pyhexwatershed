@@ -67,5 +67,5 @@ setup(
     packages=find_packages(),
     install_requires=REQUIRED,
     classifiers=CLASSIFY,
-    extras_require={"visualization": ["cython", "matplotlib", "cartopy>=0.21.0"]},
+    extras_require={"visualization": ["matplotlib", "cartopy>=0.21.0"]},
 )
