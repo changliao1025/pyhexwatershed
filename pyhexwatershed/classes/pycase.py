@@ -137,6 +137,7 @@ class hexwatershedcase:
     iFlag_create_mesh = 1
     iFlag_mesh_boundary = 0
     iFlag_force_watershed_boundary = 0
+    iFlag_endorheic_lake = 0
     iFlag_run_jigsaw = 0
     iFlag_simplification = 0
     iFlag_intersect = 0
@@ -300,6 +301,11 @@ class hexwatershedcase:
             self.iFlag_force_watershed_boundary = int(aConfig_in["iFlag_force_watershed_boundary"])
         else:
             self.iFlag_force_watershed_boundary = 0
+
+        if "iFlag_endorheic_lake" in aConfig_in:
+            self.iFlag_endorheic_lake = int(aConfig_in["iFlag_endorheic_lake"])
+        else:
+            self.iFlag_endorheic_lake = 0
 
         if "iFlag_run_jigsaw" in aConfig_in:
             self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
@@ -810,6 +816,7 @@ class hexwatershedcase:
                         pCell.dElevation_profile0 = -9999.0
                         pCell.aElevation_profile = [-9999.0] * 10
 
+            self._condition_lake_elevation(dMissing_value_in)
             print(f"Finished assigning preprocessed elevation in {ptimer.stop():.2f} seconds")
             return
 
@@ -1036,9 +1043,50 @@ class hexwatershedcase:
 
         # update the cell information
         self.pPyFlowline.aCell = aCell_out
+        self._condition_lake_elevation(dMissing_value)
         ptimer.stop()
         sys.stdout.flush()
         return aCell_out
+
+    def _condition_lake_elevation(self, dMissing_value_in=None):
+        """Enforce uniform minimum elevation Z_lake across all cells of each endorheic lake."""
+        if getattr(self, "iFlag_endorheic_lake", 0) != 1:
+            return
+
+        dMissing = -9999.0 if dMissing_value_in is None else float(dMissing_value_in)
+        lake_groups: dict[int, list] = {}
+        for pCell in self.pPyFlowline.aCell:
+            if getattr(pCell, "iFlag_lake", 0) == 1:
+                lLakeID = int(getattr(pCell, "lLakeID", -1))
+                lake_groups.setdefault(lLakeID, []).append(pCell)
+
+        for lLakeID, cells in lake_groups.items():
+            valid_elevs = [
+                float(c.dElevation_mean)
+                for c in cells
+                if getattr(c, "dElevation_mean", None) is not None
+                and float(c.dElevation_mean) > dMissing
+            ]
+            if not valid_elevs:
+                continue
+
+            z_lake = min(valid_elevs)
+            for c in cells:
+                c.dElevation_mean = z_lake
+                c.dz = z_lake
+                if self.iFlag_elevation_profile == 1:
+                    c.dElevation_profile0 = z_lake
+                    n_prof = (
+                        len(c.aElevation_profile)
+                        if isinstance(getattr(c, "aElevation_profile", None), list)
+                        and len(c.aElevation_profile) > 0
+                        else 10
+                    )
+                    c.aElevation_profile = [z_lake] * n_prof
+
+            print(
+                f"Lake {lLakeID}: conditioned {len(cells)} cells to uniform elevation {z_lake:.3f}"
+            )
 
     def pyhexwatershed_update_outlet(self, aCell_origin):
         """update the outlet location if the outlet is not in the mesh anymore

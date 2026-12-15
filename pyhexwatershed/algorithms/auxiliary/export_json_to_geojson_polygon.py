@@ -35,8 +35,7 @@ def export_json_to_geojson_polygon(
         sVariable = aVariable_geojson_out[i].lower()
         iVariable_type = aVariable_type_out[i]
         if iVariable_type == 1:  # integer
-            pField = ogr.FieldDefn(sVariable, ogr.OFTInteger)
-            pField.SetWidth(10)
+            pField = ogr.FieldDefn(sVariable, ogr.OFTInteger64)
         else:  # float
             pField = ogr.FieldDefn(sVariable, ogr.OFTReal)
             pField.SetWidth(20)
@@ -176,8 +175,7 @@ def export_json_to_geojson_polygon_parallel(
         sVariable = aVariable_geojson_out[i].lower()
         iVariable_type = aVariable_type_out[i]
         if iVariable_type == 1:  # integer
-            pField = ogr.FieldDefn(sVariable, ogr.OFTInteger)
-            pField.SetWidth(10)
+            pField = ogr.FieldDefn(sVariable, ogr.OFTInteger64)
         else:  # float
             pField = ogr.FieldDefn(sVariable, ogr.OFTReal)
             pField.SetWidth(20)
