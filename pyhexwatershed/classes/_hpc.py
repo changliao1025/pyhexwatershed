@@ -36,9 +36,7 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
         f"iFlag_stream_burning_topology_in={self.iFlag_stream_burning_topology},"
         f"iFlag_elevation_profile_in={self.iFlag_elevation_profile},"
         f"iFlag_use_mesh_dem_in={self.iFlag_use_mesh_dem},"
-        f"iResolution_index_in={self.iResolution_index},"
         f"dResolution_meter_in={self.dResolution_meter:0f},"
-        f'sDggrid_type_in="{self.sDggrid_type}",'
         f'sDate_in="{self.sDate}",'
         f'sMesh_type_in="{self.sMesh_type}")\n'
     )
@@ -81,7 +79,7 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
 
     sLine = "aCell_origin = oPyhexwatershed.pPyFlowline.aCell\n"
     ofs_pyhexwatershed.write(sLine)
-    if self.iMesh_type != 4:
+    if self.sMesh_type != "mpas":
         sLine = "oPyhexwatershed.pyhexwatershed_assign_elevation_to_cells()\n"
         ofs_pyhexwatershed.write(sLine)
         sLine = "aCell_new = oPyhexwatershed.pyhexwatershed_update_outlet(aCell_origin)\n"
@@ -90,7 +88,7 @@ def _pyhexwatershed_create_hpc_job(self, sSlurm_in=None, hours_in=24):
         pass
     sLine = "oPyhexwatershed.pPyFlowline.pyflowline_export()\n"
     ofs_pyhexwatershed.write(sLine)
-    sLine = "oPyhexwatershed.pyhexwatershed_export_config()\n"
+    sLine = "oPyhexwatershed.export_config()\n"
     ofs_pyhexwatershed.write(sLine)
     sLine = "oPyhexwatershed.pyhexwatershed_run_hexwatershed()\n"
     ofs_pyhexwatershed.write(sLine)

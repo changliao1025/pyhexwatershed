@@ -126,24 +126,14 @@ _filter_valid_elevation = filter_valid_elevation
 
 class hexwatershedcase:
 
-    iFlag_profile = 0
     iFlag_resample_method = 2
     iFlag_flowline = 1
     iFlag_global = 0
-    iFlag_antarctic = 0
     iFlag_multiple_outlet = 0
     iFlag_elevation_profile = 0
     iFlag_stream_burning_topology = 1
-    iFlag_create_mesh = 1
-    iFlag_mesh_boundary = 0
     iFlag_force_watershed_boundary = 0
     iFlag_endorheic_lake = 0
-    iFlag_run_jigsaw = 0
-    iFlag_simplification = 0
-    iFlag_intersect = 0
-    iFlag_merge_reach = 1
-    iMesh_type = 4
-    iFlag_save_mesh = 0
     iFlag_use_mesh_dem = 0
     iFlag_user_provided_binary = 0
     iFlag_analysis = 0
@@ -151,22 +141,9 @@ class hexwatershedcase:
     iFlag_export_individual_watershed = 0
     iFlag_slurm = 0
     nOutlet = 1
-    dResolution_degree = 0.0
     dResolution_meter = 0.0
-    dThreshold_small_river = 0.0
-    dLongitude_left = -180
-    dLongitude_right = 180
-    dLatitude_bot = -90
-    dLatitude_top = 90
     sFilename_dem = ""
     sFilename_model_configuration = ""
-    sFilename_mesh = ""
-    sFilename_mesh_info = ""
-    sFilename_mesh_boundary = ""
-    sFilename_jigsaw_mesh_netcdf = ""
-    sFilename_jigsaw_configuration = ""
-    aConfig_jigsaw = None
-    sFilename_flowline_info = ""
     sFilename_basins = ""
     sFilename_hexwatershed_bin = ""
     sFilename_elevation = ""
@@ -180,10 +157,8 @@ class hexwatershedcase:
 
     sRegion = ""
     sModel = ""
-    sMesh_type = "mpas"
     sCase = ""
     sDate = ""
-    sFilename_spatial_reference = ""
 
     sFilename_hexwatershed_json = ""
     pPyFlowline = None  # the pyflowline object
@@ -191,8 +166,6 @@ class hexwatershedcase:
     sWorkspace_input = ""
     sWorkspace_output_pyflowline = ""
     sWorkspace_output_hexwatershed = ""
-    sWorkspace_output_jigsaw = ""
-    sWorkspace_model_region = ""  # is this variable used?
     aBasin: list = []
 
     iFlag_visual = iFlag_visual
@@ -211,17 +184,11 @@ class hexwatershedcase:
         print("HexWatershed compset is being initialized")
         self.sFilename_model_configuration = aConfig_in["sFilename_model_configuration"]
 
-        if "sWorkspace_data" in aConfig_in:
-            self.sWorkspace_data = aConfig_in["sWorkspace_data"]
-
         if "sWorkspace_input" in aConfig_in:
             self.sWorkspace_input = aConfig_in["sWorkspace_input"]
 
         if "sWorkspace_output" in aConfig_in:
             self.sWorkspace_output = aConfig_in["sWorkspace_output"]
-
-        if "sWorkspace_project" in aConfig_in:
-            self.sWorkspace_project = aConfig_in["sWorkspace_project"]
 
         if "sRegion" in aConfig_in:
             self.sRegion = aConfig_in["sRegion"]
@@ -237,28 +204,8 @@ class hexwatershedcase:
         else:
             self.iFlag_flowline = 1
 
-        if "iFlag_create_mesh" in aConfig_in:
-            self.iFlag_create_mesh = int(aConfig_in["iFlag_create_mesh"])
-        else:
-            self.iFlag_create_mesh = 1
-
-        if "iFlag_simplification" in aConfig_in:
-            self.iFlag_simplification = int(aConfig_in["iFlag_simplification"])
-        else:
-            self.iFlag_simplification = 1
-        if self.iFlag_simplification == 1:
-            self.iFlag_flowline = 1
-
-        if "iFlag_intersect" in aConfig_in:
-            self.iFlag_intersect = int(aConfig_in["iFlag_intersect"])
-        else:
-            self.iFlag_intersect = 1
-
         if "iFlag_global" in aConfig_in:
             self.iFlag_global = int(aConfig_in["iFlag_global"])
-
-        if "iFlag_antarctic" in aConfig_in:
-            self.iFlag_antarctic = int(aConfig_in["iFlag_antarctic"])
 
         if "iFlag_analysis" in aConfig_in:
             self.iFlag_analysis = int(aConfig_in["iFlag_analysis"])
@@ -271,25 +218,20 @@ class hexwatershedcase:
                 aConfig_in["iFlag_export_individual_watershed"]
             )
 
+        if "iFlag_slurm" in aConfig_in:
+            self.iFlag_slurm = int(aConfig_in["iFlag_slurm"])
+
         if "iFlag_multiple_outlet" in aConfig_in:
             self.iFlag_multiple_outlet = int(aConfig_in["iFlag_multiple_outlet"])
 
         if "iFlag_use_mesh_dem" in aConfig_in:
             self.iFlag_use_mesh_dem = int(aConfig_in["iFlag_use_mesh_dem"])
 
-        if "iFlag_mesh_boundary" in aConfig_in:
-            self.iFlag_mesh_boundary = int(aConfig_in["iFlag_mesh_boundary"])
-        else:
-            self.iFlag_mesh_boundary = 0
-
         if "iFlag_stream_burning_topology" in aConfig_in:
             self.iFlag_stream_burning_topology = int(aConfig_in["iFlag_stream_burning_topology"])
 
         if self.iFlag_flowline == 0:
             self.iFlag_stream_burning_topology = 0
-
-        if "iFlag_save_mesh" in aConfig_in:
-            self.iFlag_save_mesh = int(aConfig_in["iFlag_save_mesh"])
 
         if "iFlag_save_elevation" in aConfig_in:
             self.iFlag_save_elevation = int(aConfig_in["iFlag_save_elevation"])
@@ -306,11 +248,6 @@ class hexwatershedcase:
             self.iFlag_endorheic_lake = int(aConfig_in["iFlag_endorheic_lake"])
         else:
             self.iFlag_endorheic_lake = 0
-
-        if "iFlag_run_jigsaw" in aConfig_in:
-            self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
-        else:
-            self.iFlag_run_jigsaw = 0
 
         if "iFlag_user_provided_binary" in aConfig_in:
             self.iFlag_user_provided_binary = int(aConfig_in["iFlag_user_provided_binary"])
@@ -331,36 +268,8 @@ class hexwatershedcase:
         if "dAccumulation_threshold" in aConfig_in:
             self.dAccumulation_threshold = float(aConfig_in["dAccumulation_threshold"])
 
-        if "sFilename_spatial_reference" in aConfig_in:
-            self.sFilename_spatial_reference = aConfig_in["sFilename_spatial_reference"]
-
         if "sFilename_dem" in aConfig_in:
             self.sFilename_dem = aConfig_in["sFilename_dem"]
-
-        if "sFilename_mesh_netcdf" in aConfig_in:
-            self.sFilename_mesh_netcdf = aConfig_in["sFilename_mesh_netcdf"]
-
-        if "sFilename_jigsaw_mesh_netcdf" in aConfig_in:
-            self.sFilename_jigsaw_mesh_netcdf = aConfig_in["sFilename_jigsaw_mesh_netcdf"]
-
-        if "sFilename_jigsaw_configuration" in aConfig_in:
-            self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
-
-        if "aConfig_jigsaw" in aConfig_in:
-            self.aConfig_jigsaw = aConfig_in["aConfig_jigsaw"]
-        elif "jigsaw" in aConfig_in and isinstance(aConfig_in["jigsaw"], dict):
-            self.aConfig_jigsaw = aConfig_in["jigsaw"]
-
-        if "sFilename_mesh_boundary" in aConfig_in:
-            self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]
-
-            if self.iFlag_mesh_boundary == 1:
-                if not os.path.isfile(self.sFilename_mesh_boundary):
-                    print(
-                        "The mesh boundary file does not exist, you should update this parameter before running the model!"
-                    )
-                    # exit()
-                pass
 
         if self.iFlag_user_provided_binary == 1:
             print("The model will use the user provided binary file")
@@ -389,16 +298,6 @@ class hexwatershedcase:
         else:
             iCase_index = 1
 
-        if "iResolution_index" in aConfig_in:
-            self.iResolution_index = int(aConfig_in["iResolution_index"])
-        else:
-            self.iResolution_index = 10
-
-        if "sDggrid_type" in aConfig_in:
-            self.sDggrid_type = aConfig_in["sDggrid_type"]
-        else:
-            self.sDggrid_type = "ISEA3H"
-
         sDate = aConfig_in["sDate"]
         if sDate is not None:
             self.sDate = sDate
@@ -421,51 +320,12 @@ class hexwatershedcase:
         else:
             print(f"Directory {sPath} created successfully")
 
-        if "sMesh_type" in aConfig_in:
-            self.sMesh_type = aConfig_in["sMesh_type"]
-        else:
-            self.sMesh_type = "hexagon"
-
-        sMesh_type = self.sMesh_type
-        if sMesh_type == "hexagon":  # hexagon
-            self.iMesh_type = 1
-        else:
-            if sMesh_type == "square":  # square
-                self.iMesh_type = 2
-            else:
-                if sMesh_type == "latlon":  # latlon
-                    self.iMesh_type = 3
-                else:
-                    if sMesh_type == "mpas":  # mpas
-                        self.iMesh_type = 4
-                    else:
-                        if sMesh_type == "dggrid":  # tin
-                            self.iMesh_type = 5
-                        else:
-                            if sMesh_type == "tin":  # tin
-                                self.iMesh_type = 6
-                                pass
-                            print("Unsupported mesh type?")
-
-        if "dResolution_degree" in aConfig_in:
-            self.dResolution_degree = float(aConfig_in["dResolution_degree"])
+        sMesh_type = aConfig_in.get("sMesh_type", "hexagon")
 
         if "dResolution_meter" in aConfig_in:
             self.dResolution_meter = float(aConfig_in["dResolution_meter"])
         else:
             print("Please specify resolution.")
-
-        if "dLongitude_left" in aConfig_in:
-            self.dLongitude_left = float(aConfig_in["dLongitude_left"])
-
-        if "dLongitude_right" in aConfig_in:
-            self.dLongitude_right = float(aConfig_in["dLongitude_right"])
-
-        if "dLatitude_bot" in aConfig_in:
-            self.dLatitude_bot = float(aConfig_in["dLatitude_bot"])
-
-        if "dLatitude_top" in aConfig_in:
-            self.dLatitude_top = float(aConfig_in["dLatitude_top"])
 
         if "sJob" in aConfig_in:
             self.sJob = aConfig_in["sJob"]
@@ -483,15 +343,6 @@ class hexwatershedcase:
         self.sWorkspace_output_pyflowline = sPath
         Path(sPath).mkdir(parents=True, exist_ok=True)
 
-        sPath = str(Path(self.sWorkspace_output) / "jigsaw")
-        self.sWorkspace_output_jigsaw = sPath
-
-        self.sFilename_mesh = os.path.join(
-            str(Path(self.sWorkspace_output_pyflowline)), sMesh_type + ".geojson"
-        )
-        self.sFilename_mesh_info = os.path.join(
-            str(Path(self.sWorkspace_output_pyflowline)), sMesh_type + "_mesh_info.json"
-        )
         self.sFilename_hexwatershed_json = os.path.join(
             str(Path(self.sWorkspace_output_hexwatershed)), "hexwatershed.json"
         )
@@ -527,6 +378,20 @@ class hexwatershedcase:
         )
         return
 
+    @property
+    def sMesh_type(self) -> str:
+        """Mesh type owned by pyflowline/pyearthmesh."""
+        return getattr(self.pPyFlowline, "sMesh_type", "hexagon")
+
+    @property
+    def sFilename_mesh(self) -> str:
+        """Mesh GeoJSON path exported by pyflowline."""
+        if self.pPyFlowline is not None and getattr(self.pPyFlowline, "sFilename_mesh", ""):
+            return self.pPyFlowline.sFilename_mesh
+        return os.path.join(
+            str(Path(self.sWorkspace_output_pyflowline)), self.sMesh_type + ".geojson"
+        )
+
     def tojson(self):
         aSkip = ["aBasin"]
         obj = self.__dict__.copy()
@@ -561,6 +426,7 @@ class hexwatershedcase:
         for sKey in aSkip:
             obj_backend.pop(sKey, None)
         obj_backend["sFilename_basins"] = sFilename_basins_json
+        obj_backend["sMesh_type"] = self.sMesh_type
 
         sFilename_json_backend = (
             sFilename_out
@@ -572,7 +438,7 @@ class hexwatershedcase:
         _dump_backend_json(obj_backend, Path(sFilename_json_backend))
         return sFilename_json_backend
 
-    def pyhexwatershed_export_config(self, sFilename_out=None):
+    def export_config(self, sFilename_out=None):
         """Export the model configuration to YAML and refresh backend configuration.json."""
         if hasattr(self.pPyFlowline, "pyflowline_export_basin_config"):
             self.pPyFlowline.pyflowline_export_basin_config()
@@ -706,11 +572,6 @@ class hexwatershedcase:
         print("Started running pyflowline")
         ptimer.start()
         aCell_out = self.pPyFlowline.pyflowline_run()
-        if (
-            hasattr(self.pPyFlowline, "sFilename_mpas_mesh_netcdf")
-            and self.pPyFlowline.sFilename_mpas_mesh_netcdf
-        ):
-            self.sFilename_mesh_netcdf = self.pPyFlowline.sFilename_mpas_mesh_netcdf
         ptimer.stop()
         sys.stdout.flush()
         return aCell_out
@@ -1467,6 +1328,10 @@ class hexwatershedcase:
                 sFilename_json = self.sFilename_hexwatershed_json
                 sFilename_geojson = self.sFilename_flow_direction
                 export_json_to_geojson_polyline(sFilename_json, sFilename_geojson)
+                # convert to geoparquet for visualization
+                convert_vector_format(
+                    sFilename_geojson, sFilename_geojson.replace(".geojson", ".parquet")
+                )
             else:
                 iWatershed = 1
                 pBasin = self.aBasin[iWatershed - 1]
@@ -1576,7 +1441,7 @@ class hexwatershedcase:
                 sFilename_json = pBasin.sFilename_watershed_json
                 sFilename_geojson = pBasin.sFilename_variable_polygon
 
-        if self.iMesh_type == 4:  # mpas mesh
+        if self.sMesh_type == "mpas":  # mpas mesh
             aVariable_json = [
                 "lSubbasin",
                 "lHillslope",
@@ -1650,6 +1515,5 @@ class hexwatershedcase:
     analyze = pyhexwatershed_analyze
     export = pyhexwatershed_export
     change_model_parameter = pyhexwatershed_change_model_parameter
-    export_config = pyhexwatershed_export_config
     postrun = pyhexwatershed_postrun
     evaluate = pyhexwatershed_evaluate

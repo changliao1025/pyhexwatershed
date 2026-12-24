@@ -75,65 +75,37 @@ DEFAULT_BASIN_CONFIG: dict[str, Any] = {
 }
 
 DEFAULT_HEXWATERSHED_CONFIG: dict[str, Any] = {
-    "iFlag_profile": 0,
     "iFlag_resample_method": 2,
     "iFlag_flowline": 1,
     "iFlag_global": 0,
-    "iFlag_antarctic": 0,
     "iFlag_multiple_outlet": 0,
     "iFlag_elevation_profile": 0,
     "iFlag_stream_burning_topology": 1,
-    "iFlag_create_mesh": 1,
-    "iFlag_mesh_boundary": 0,
     "iFlag_force_watershed_boundary": 0,
     "iFlag_endorheic_lake": 0,
-    "iFlag_simplification": 1,
-    "iFlag_intersect": 1,
-    "iFlag_merge_reach": 1,
     "iMesh_type": 1,
-    "iFlag_save_mesh": 1,
     "iFlag_use_mesh_dem": 0,
     "iFlag_user_provided_binary": 0,
     "iFlag_slurm": 0,
-    "iFlag_rotation": 0,
-    "iFlag_run_jigsaw": 0,
     "iFlag_save_elevation": 1,
-    "iFlag_use_shapefile_extent": 0,
     "nOutlet": 1,
     "iCase_index": 1,
-    "iResolution_index": 10,
-    "dResolution_degree": 0.5,
     "dResolution_meter": 50000.0,
-    "dThreshold_small_river": 0.0,
     "dAccumulation_threshold": 100000.0,
     "dMissing_value_dem": -9999.0,
     "dBreach_threshold": 10.0,
-    "dLongitude_left": -180.0,
-    "dLongitude_right": 180.0,
-    "dLatitude_bot": -90.0,
-    "dLatitude_top": 90.0,
     "sRegion": "susquehanna",
     "sModel": "pyhexwatershed",
     "sMesh_type": "hexagon",
     "sJob": "hexwatershed",
     "sDate": "20220202",
-    "sDggrid_type": "ISEA3H",
     "flowline_info": "flowline_info.json",
-    "sFilename_mesh_info": "mesh_info.json",
     "sFilename_elevation": "elevation.geojson",
     "sWorkspace_input": "",
     "sWorkspace_output": "./output",
-    "sWorkspace_data": "",
-    "sWorkspace_project": "",
-    "sWorkspace_bin": "",
     "sFilename_model_configuration": "",
-    "sFilename_spatial_reference": "",
     "sFilename_dem": "",
-    "sFilename_mesh_netcdf": "",
-    "sFilename_mesh_boundary": "",
-    "sFilename_jigsaw_mesh_netcdf": "",
-    "sFilename_jigsaw_configuration": "",
-    "sFilename_basins": "",
+    "sFilename_flowline_configuration": "",
     "sFilename_hexwatershed": "hexwatershed",
     "sFilename_hexwatershed_bin": "",
 }
@@ -195,10 +167,10 @@ def _parse_config_file(path: Path) -> Any:
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
     ext = path.suffix.lower()
-    if ext == ".json":
+    if ext not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({path}). "
-            "Please migrate your configuration to YAML (.yaml / .yml)."
+            f"Unsupported configuration file format {ext!r} for {path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
 
     if not HAVE_YAML:
@@ -253,10 +225,10 @@ def _clean_for_export(obj: Any) -> Any:
 def _dump_config_file(data: Any, path: Path) -> None:
     """Dump user-facing configuration data to a YAML file."""
     path = Path(path).expanduser().resolve()
-    if path.suffix.lower() == ".json":
+    if path.suffix.lower() not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({path}). "
-            "Use a .yaml or .yml extension instead."
+            f"Unsupported configuration file format {path.suffix!r} for {path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -480,19 +452,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         if "breach_threshold" in resolutions and resolutions["breach_threshold"] is not None:
             native["dBreach_threshold"] = float(resolutions["breach_threshold"])
 
-        for res_k, native_k in (
-            ("ocean_km", "dResolution_ocean"),
-            ("land_km", "dResolution_land"),
-            ("river_network_km", "dResolution_river_network"),
-            ("coastline_km", "dResolution_coastline"),
-            ("lake_boundary_km", "dResolution_lake_boundary"),
-            ("watershed_boundary_km", "dResolution_watershed_boundary"),
-            ("dam_km", "dResolution_dam"),
-            ("city_km", "dResolution_city"),
-        ):
-            if res_k in resolutions and resolutions[res_k] is not None:
-                native[native_k] = float(resolutions[res_k])
-
     # Section 3: region
     region = raw.get("region", {})
     if isinstance(region, dict) and region:
@@ -585,24 +544,14 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "jigsaw_configuration": "sFilename_jigsaw_configuration",
             "mesh_boundary": "sFilename_mesh_boundary",
             "basins": "sFilename_basins",
+            "flowline": "sFilename_flowline_configuration",
+            "flowline_configuration": "sFilename_flowline_configuration",
             "hexwatershed": "sFilename_hexwatershed",
             "hexwatershed_bin": "sFilename_hexwatershed_bin",
             "flowline_info": "flowline_info",
             "mesh_info": "sFilename_mesh_info",
             "elevation": "sFilename_elevation",
             "model_configuration": "sFilename_model_configuration",
-            "river_network_vector": "sFilename_river_network_vector",
-            "river_network_raster": "sFilename_river_network_raster",
-            "watershed_boundary_vector": "sFilename_watershed_boundary_vector",
-            "watershed_boundary_raster": "sFilename_watershed_boundary_raster",
-            "coastline_vector": "sFilename_coastline_vector",
-            "coastline_raster": "sFilename_coastline_raster",
-            "lake_boundary_vector": "sFilename_lake_boundary_vector",
-            "lake_boundary_raster": "sFilename_lake_boundary_raster",
-            "dam_vector": "sFilename_dam_vector",
-            "dam_raster": "sFilename_dam_raster",
-            "city_vector": "sFilename_city_vector",
-            "city_raster": "sFilename_city_raster",
         }
         for path_k, native_k in path_map.items():
             if path_k in paths and paths[path_k] is not None:
@@ -650,54 +599,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         ):
             native["iFlag_run_jigsaw"] = 1
 
-    # Merge resolutions and feature paths into jigsaw config if present
-    if "jigsaw" in native and isinstance(native["jigsaw"], dict):
-        j_cfg = native["jigsaw"]
-        for k in (
-            "dResolution_ocean",
-            "dResolution_land",
-            "dResolution_river_network",
-            "dResolution_coastline",
-            "dResolution_lake_boundary",
-            "dResolution_watershed_boundary",
-            "dResolution_dam",
-            "dResolution_city",
-            "sFilename_river_network_vector",
-            "sFilename_river_network_raster",
-            "sFilename_watershed_boundary_vector",
-            "sFilename_watershed_boundary_raster",
-            "sFilename_coastline_vector",
-            "sFilename_coastline_raster",
-            "sFilename_lake_boundary_vector",
-            "sFilename_lake_boundary_raster",
-            "sFilename_dam_vector",
-            "sFilename_dam_raster",
-            "sFilename_city_vector",
-            "sFilename_city_raster",
-        ):
-            if k in native and native[k] is not None and k not in j_cfg:
-                j_cfg[k] = native[k]
-
-    # Section 8: preprocessing (forwarded to pyflowline's flowlinecase)
-    preprocessing = raw.get("preprocessing")
-    wf_section = workflow if isinstance(workflow, dict) else {}
-    prep_dict = dict(preprocessing) if isinstance(preprocessing, dict) else {}
-    if "process_coastline" in prep_dict and prep_dict["process_coastline"] is not None:
-        native["iFlag_process_coastline"] = int(bool(prep_dict["process_coastline"]))
-    elif "process_coastline" in wf_section and wf_section["process_coastline"] is not None:
-        native["iFlag_process_coastline"] = int(bool(wf_section["process_coastline"]))
-
-    if prep_dict or native.get("iFlag_process_coastline", 1) == 1:
-        res_section = resolutions if isinstance(resolutions, dict) else {}
-        paths_section = paths if isinstance(paths, dict) else {}
-        for res_key in ("ocean_km", "land_km", "coastline_km"):
-            if res_key in res_section and res_key not in prep_dict:
-                prep_dict[res_key] = res_section[res_key]
-        for path_key in ("naturalearth_land", "land_vector", "region_geometry"):
-            if path_key in paths_section and path_key not in prep_dict:
-                prep_dict[path_key] = _select_platform_path(paths_section[path_key])
-        native["aConfig_preprocessing"] = prep_dict
-
     # Date normalization
     if not native.get("sDate"):
         pDate = datetime.datetime.today()
@@ -728,6 +629,16 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
 # ==============================================================================
 
 
+def _resolve_path_value(value: Any, base_dir: Path) -> str:
+    selected = _select_platform_path(value)
+    if not selected:
+        return ""
+    p = Path(os.path.expandvars(selected)).expanduser()
+    if not p.is_absolute():
+        p = base_dir / p
+    return str(p.resolve())
+
+
 def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     """Load a workflow YAML file, apply defaults, and resolve paths.
 
@@ -735,8 +646,9 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         - Format: YAML (.yaml, .yml) with inline/block comments (#)
         - Directory discovery (checks for default configuration names)
         - Extensionless stem resolution (.yaml -> .yml)
-        - Relative path resolution against config file location
+        - Env var ($VAR), ~, and relative path resolution against config file location
         - Platform-specific path mapping resolution (Linux, Darwin, Windows, default)
+        - Compositional loading of external standalone PyFlowline YAML (paths.flowline)
     """
     resolved_path = _resolve_config_path(filename)
     raw_dict = _parse_config_file(resolved_path)
@@ -749,26 +661,24 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     # Compile into native dictionary
     config = compile_workflow(raw_dict)
 
-    # Resolve relative paths relative to configuration file directory
+    # Resolve env vars, ~, and relative paths relative to configuration file directory
     base_dir = resolved_path.parent
     path_keys = [
         "sWorkspace_input",
         "sWorkspace_output",
-        "sWorkspace_data",
-        "sWorkspace_project",
-        "sWorkspace_bin",
         "sFilename_spatial_reference",
         "sFilename_dem",
         "sFilename_mesh_netcdf",
         "sFilename_mesh_boundary",
         "sFilename_basins",
+        "sFilename_flowline_configuration",
         "sFilename_hexwatershed_bin",
     ]
 
     for key in path_keys:
         val = config.get(key)
-        if val and isinstance(val, str) and not os.path.isabs(val):
-            config[key] = str((base_dir / val).resolve())
+        if val and isinstance(val, str):
+            config[key] = _resolve_path_value(val, base_dir)
 
     # If inline basins are present, resolve relative paths inside each basin
     if "aBasin" in config and isinstance(config["aBasin"], list):
@@ -783,8 +693,8 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
             if isinstance(b, dict):
                 for bk in basin_path_keys:
                     b_val = b.get(bk)
-                    if b_val and isinstance(b_val, str) and not os.path.isabs(b_val):
-                        b[bk] = str((base_dir / b_val).resolve())
+                    if b_val and isinstance(b_val, str):
+                        b[bk] = _resolve_path_value(b_val, base_dir)
 
     # If external basins file is referenced and nOutlet wasn't explicitly configured, inspect basin count
     workflow_raw = (
@@ -795,16 +705,68 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         and not workflow_raw.get("outlets")
         and not workflow_raw.get("nOutlet")
     ):
-        try:
-            basin_file = Path(config["sFilename_basins"])
-            if basin_file.is_file():
-                basin_records = BasinConfigManager.load_config(basin_file)
-                if isinstance(basin_records, list) and len(basin_records) > 0:
-                    config["nOutlet"] = len(basin_records)
-                    if len(basin_records) > 1:
-                        config["iFlag_multiple_outlet"] = 1
-        except Exception:
-            pass
+        basin_file = Path(config["sFilename_basins"])
+        if basin_file.is_file():
+            basin_records = BasinConfigManager.load_config(basin_file)
+            if isinstance(basin_records, list) and len(basin_records) > 0:
+                config["nOutlet"] = len(basin_records)
+                if len(basin_records) > 1:
+                    config["iFlag_multiple_outlet"] = 1
+
+    # If external standalone PyFlowline YAML is referenced, load it (which also loads paths.mesh)
+    if config.get("sFilename_flowline_configuration"):
+        flowline_file = Path(config["sFilename_flowline_configuration"])
+        if flowline_file.suffix.lower() not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Unsupported flowline configuration file format {flowline_file.suffix!r} "
+                f"for {flowline_file}. Only YAML (.yaml, .yml) files are supported."
+            )
+        if not flowline_file.is_file():
+            raise FileNotFoundError(f"Flowline configuration file does not exist: {flowline_file}")
+        from pyflowline.config.config_manager import (
+            load_workflow_config as load_flowline_workflow_config,
+        )
+
+        fl_cfg = load_flowline_workflow_config(flowline_file)
+        # Keys that pyhexwatershed explicitly owns and must not be overwritten by flowline_file
+        hw_owned_keys = {
+            "sModel",
+            "iCase_index",
+            "sDate",
+            "sJob",
+            "sRegion",
+            "sWorkspace_output",
+            "sFilename_model_configuration",
+            "config_file",
+            "sFilename_hexwatershed",
+            "sFilename_hexwatershed_bin",
+            "sFilename_dem",
+        }
+        res_raw = (
+            raw_dict.get("resolutions", {}) if isinstance(raw_dict.get("resolutions"), dict) else {}
+        )
+        flags_raw = raw_dict.get("flags", {}) if isinstance(raw_dict.get("flags"), dict) else {}
+        explicit_keys = {
+            "sMesh_type": "mesh_type" in workflow_raw or "sMesh_type" in raw_dict,
+            "dResolution_meter": "meter" in res_raw or "dResolution_meter" in raw_dict,
+            "nOutlet": (
+                "outlets" in workflow_raw or "nOutlet" in workflow_raw or "nOutlet" in raw_dict
+            ),
+            "iFlag_multiple_outlet": (
+                "multiple_outlet" in flags_raw
+                or "iFlag_multiple_outlet" in flags_raw
+                or "iFlag_multiple_outlet" in raw_dict
+            ),
+        }
+        for k, v in fl_cfg.items():
+            if k in hw_owned_keys:
+                continue
+            if k == "mesh_config":
+                config["mesh_config"] = v
+            elif k not in config or not config[k]:
+                config[k] = v
+            elif k in explicit_keys and not explicit_keys[k]:
+                config[k] = v
 
     return config
 
@@ -815,6 +777,79 @@ def dump_workflow_config(
 ) -> None:
     """Dump a configuration dictionary to a YAML file."""
     _dump_config_file(config, Path(filename))
+
+
+def _instantiate_workflow(aConfig: dict[str, Any], load_external_basins: bool = False) -> Any:
+    """Instantiate and wire hexwatershedcase, flowlinecase, and basins from a compiled config."""
+    from pyflowline.classes.basin import pybasin
+    from pyflowline.classes.pycase import flowlinecase
+
+    from pyhexwatershed.classes.pycase import hexwatershedcase
+
+    sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
+    Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
+
+    oPyhexwatershed = hexwatershedcase(aConfig)
+    fl_config_path = aConfig.get("sFilename_flowline_configuration", "")
+    fl_input: Any = aConfig
+    if fl_config_path and Path(fl_config_path).is_file():
+        from pyflowline.config.config_manager import (
+            load_workflow_config as load_flowline_workflow_config,
+        )
+
+        fl_input = load_flowline_workflow_config(fl_config_path)
+    oPyflowline = flowlinecase(
+        fl_input,
+        iFlag_standalone_in=0,
+        sModel_in="pyflowline",
+        sWorkspace_output_in=oPyhexwatershed.sWorkspace_output_pyflowline,
+    )
+
+    mesh_case = getattr(oPyflowline, "pMesh_case", None)
+    if hasattr(oPyflowline, "dResolution_meter"):
+        oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
+    elif mesh_case is not None and isinstance(getattr(mesh_case, "config", None), dict):
+        oPyhexwatershed.dResolution_meter = mesh_case.config.get(
+            "dResolution_meter", oPyhexwatershed.dResolution_meter
+        )
+    oPyhexwatershed.pPyFlowline = oPyflowline
+    oPyhexwatershed.aBasin.clear()
+
+    basins_data: list[dict[str, Any]] | None = None
+    if isinstance(aConfig.get("aBasin"), list) and len(aConfig["aBasin"]) > 0:
+        basins_data = aConfig["aBasin"]
+    elif (
+        load_external_basins
+        and oPyhexwatershed.iFlag_flowline == 1
+        and oPyhexwatershed.sFilename_basins
+        and os.path.exists(oPyhexwatershed.sFilename_basins)
+    ):
+        raw_basins = BasinConfigManager.load_config(oPyhexwatershed.sFilename_basins)
+        if isinstance(raw_basins, list):
+            basins_data = raw_basins
+        elif isinstance(raw_basins, dict):
+            basins_data = [raw_basins]
+
+    if basins_data:
+        n_outlets = oPyhexwatershed.nOutlet if oPyhexwatershed.nOutlet > 0 else len(basins_data)
+        n_basins = min(len(basins_data), n_outlets) if load_external_basins else len(basins_data)
+        for i in range(n_basins):
+            sBasin = f"{i + 1:08d}"
+            dummy_basin = dict(basins_data[i])
+            dummy_basin["sWorkspace_output_basin"] = str(
+                Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
+            )
+            oPyhexwatershed.aBasin.append(pybasin(dummy_basin))
+    else:
+        dummy_basin = {
+            "sWorkspace_output_basin": str(
+                Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / f"{1:08d}"
+            )
+        }
+        oPyhexwatershed.aBasin.append(pybasin(dummy_basin))
+
+    oPyflowline.nOutlet = len(oPyhexwatershed.aBasin)
+    return oPyhexwatershed
 
 
 def load_configuration(
@@ -846,11 +881,6 @@ def load_configuration(
     Returns:
         hexwatershedcase: Instantiated and configured hexwatershedcase object.
     """
-    from pyflowline.classes.basin import pybasin
-    from pyflowline.classes.pycase import flowlinecase
-
-    from pyhexwatershed.classes.pycase import hexwatershedcase
-
     resolved_path = _resolve_config_path(sFilename_configuration_in)
 
     if not resolved_path.is_file():
@@ -909,70 +939,8 @@ def load_configuration(
                 target_key = target_key[:-3]
             aConfig[target_key] = v
 
-    sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
-    try:
-        Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
-    except Exception as exc:
-        print(f"Warning: Could not create output workspace {sWorkspace_output}: {exc}")
-
     aConfig["sFilename_model_configuration"] = str(resolved_path)
-
-    # Instantiate case objects
-    oPyhexwatershed = hexwatershedcase(aConfig)
-    oPyflowline = flowlinecase(
-        aConfig,
-        iFlag_standalone_in=0,
-        sModel_in="pyflowline",
-        sWorkspace_output_in=oPyhexwatershed.sWorkspace_output_pyflowline,
-    )
-
-    oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
-    oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
-    if getattr(oPyflowline, "aConfig_jigsaw", None) is not None:
-        oPyhexwatershed.aConfig_jigsaw = oPyflowline.aConfig_jigsaw
-    oPyhexwatershed.pPyFlowline = oPyflowline
-    oPyhexwatershed.aBasin.clear()
-
-    # Load basins (supports inline list, external YAML, external JSON, or fallback)
-    basins_data: list[dict[str, Any]] | None = None
-    if "aBasin" in aConfig and isinstance(aConfig["aBasin"], list) and len(aConfig["aBasin"]) > 0:
-        basins_data = aConfig["aBasin"]
-    elif (
-        oPyhexwatershed.iFlag_flowline == 1
-        and oPyhexwatershed.sFilename_basins
-        and os.path.exists(oPyhexwatershed.sFilename_basins)
-    ):
-        raw_basins = BasinConfigManager.load_config(oPyhexwatershed.sFilename_basins)
-        if isinstance(raw_basins, list):
-            basins_data = raw_basins
-        elif isinstance(raw_basins, dict):
-            basins_data = [raw_basins]
-
-    # hexwatershed model has it own basin workspace output path
-    if basins_data:
-        n_outlets = oPyhexwatershed.nOutlet if oPyhexwatershed.nOutlet > 0 else len(basins_data)
-        n_basins = min(len(basins_data), n_outlets)
-        for i in range(n_basins):
-            sBasin = f"{i + 1:08d}"
-            dummy_basin = dict(basins_data[i])
-            dummy_basin["sWorkspace_output_basin"] = str(
-                Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
-            )
-            pBasin = pybasin(dummy_basin)
-            oPyhexwatershed.aBasin.append(pBasin)
-    else:
-        # Fallback to single default basin
-        sBasin = f"{1:08d}"
-        dummy_basin = dict()
-        dummy_basin["sWorkspace_output_basin"] = str(
-            Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
-        )
-        pBasin = pybasin(dummy_basin)
-        oPyhexwatershed.aBasin.append(pBasin)
-
-    oPyflowline.nOutlet = len(oPyhexwatershed.aBasin)
-
-    return oPyhexwatershed
+    return _instantiate_workflow(aConfig, load_external_basins=True)
 
 
 def create_workflow(
@@ -991,56 +959,11 @@ def create_workflow(
     else:
         raise TypeError("config_or_path must be a path string, Path, dict, or WorkflowSpec")
 
-    # Apply any kwargs overrides
     for k, v in kwargs.items():
         if v is not None:
             config[k] = v
 
-    # Pass in-memory config through load_configuration by temporary export or direct construction
-    from pyflowline.classes.basin import pybasin
-    from pyflowline.classes.pycase import flowlinecase
-
-    from pyhexwatershed.classes.pycase import hexwatershedcase
-
-    sWorkspace_output = config.get("sWorkspace_output", "./output")
-    Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
-
-    oPyhexwatershed = hexwatershedcase(config)
-    oPyflowline = flowlinecase(
-        config,
-        iFlag_standalone_in=0,
-        sModel_in="pyflowline",
-        sWorkspace_output_in=oPyhexwatershed.sWorkspace_output_pyflowline,
-    )
-    oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
-    oPyflowline.iFlag_run_jigsaw = oPyhexwatershed.iFlag_run_jigsaw
-    if getattr(oPyflowline, "aConfig_jigsaw", None) is not None:
-        oPyhexwatershed.aConfig_jigsaw = oPyflowline.aConfig_jigsaw
-    oPyhexwatershed.pPyFlowline = oPyflowline
-    oPyhexwatershed.aBasin.clear()
-
-    # hexwatershed model has it own basin workspace output path
-    basins_data = config.get("aBasin")
-    if basins_data and isinstance(basins_data, list):
-        for i, b in enumerate(basins_data):
-            sBasin = f"{i + 1:08d}"
-            dummy_basin = dict(b)
-            dummy_basin["sWorkspace_output_basin"] = str(
-                Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
-            )
-            pBasin = pybasin(dummy_basin)
-            oPyhexwatershed.aBasin.append(pBasin)
-    else:
-        sBasin = f"{1:08d}"
-        dummy_basin = dict()
-        dummy_basin["sWorkspace_output_basin"] = str(
-            Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
-        )
-        pBasin = pybasin(dummy_basin)
-        oPyhexwatershed.aBasin.append(pBasin)
-
-    oPyflowline.nOutlet = len(oPyhexwatershed.aBasin)
-    return oPyhexwatershed
+    return _instantiate_workflow(config, load_external_basins=False)
 
 
 # ==============================================================================
@@ -1211,10 +1134,10 @@ def create_configuration(
         - Automatic creation of accompanying basin YAML configuration file
     """
     dest_path = Path(filename).expanduser().resolve()
-    if dest_path.suffix.lower() == ".json":
+    if dest_path.suffix.lower() not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({dest_path}). "
-            "Use a .yaml or .yml extension instead."
+            f"Unsupported configuration file format {dest_path.suffix!r} for {dest_path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 

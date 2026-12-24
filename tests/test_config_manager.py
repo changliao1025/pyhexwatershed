@@ -366,8 +366,7 @@ paths:
         self.assertEqual(cfg["iFlag_run_jigsaw"], 1)
 
         case = create_workflow(spec_dict)
-        self.assertEqual(case.iFlag_run_jigsaw, 1)
-        self.assertEqual(case.pPyFlowline.iFlag_run_jigsaw, 1)
+        self.assertFalse(hasattr(case, "iFlag_run_jigsaw"))
 
         spec_dict_false = {
             "workflow": {"mesh_type": "mpas"},
@@ -378,8 +377,104 @@ paths:
         self.assertEqual(cfg_false["iFlag_run_jigsaw"], 0)
 
         case_false = create_workflow(spec_dict_false)
-        self.assertEqual(case_false.iFlag_run_jigsaw, 0)
-        self.assertEqual(case_false.pPyFlowline.iFlag_run_jigsaw, 0)
+        self.assertFalse(hasattr(case_false, "iFlag_run_jigsaw"))
+        self.assertFalse(hasattr(case_false, "pyhexwatershed_export_config"))
+
+    def test_unsupported_extension_and_env_expansion(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            for ext in (".json", ".toml", ".ini"):
+                bad = tmp_path / f"cfg{ext}"
+                bad.write_text("{}", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    load_workflow_config(bad)
+                with self.assertRaises(ValueError):
+                    dump_workflow_config({"workflow": {}}, bad)
+                with self.assertRaises(ValueError):
+                    create_configuration(bad)
+
+            yaml_path = tmp_path / "env_test.yaml"
+            os.environ["PYHW_TEST_DIR"] = str(tmp_path)
+            try:
+                yaml_path.write_text(
+                    """workflow:
+  mesh_type: mpas
+paths:
+  workspace_output: $PYHW_TEST_DIR/out_env
+""",
+                    encoding="utf-8",
+                )
+                cfg = load_workflow_config(yaml_path)
+                self.assertEqual(cfg["sWorkspace_output"], str((tmp_path / "out_env").resolve()))
+            finally:
+                os.environ.pop("PYHW_TEST_DIR", None)
+
+    def test_flowline_composition_and_override_rules(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            fl_json = tmp_path / "flowline.json"
+            fl_json.write_text("{}", encoding="utf-8")
+            hw_bad = tmp_path / "hw_bad.yaml"
+            hw_bad.write_text(
+                f"""workflow:
+  model: pyhexwatershed
+paths:
+  flowline: {fl_json.name}
+""",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_workflow_config(hw_bad)
+
+            fl_yaml = tmp_path / "pyflowline_test.yaml"
+            fl_yaml.write_text("workflow:\n  mesh_type: mpas\n", encoding="utf-8")
+            hw_yaml = tmp_path / "pyhexwatershed_test.yaml"
+            hw_yaml.write_text(
+                f"""workflow:
+  model: pyhexwatershed
+  region: susquehanna
+  case_index: 7
+paths:
+  workspace_output: ./hw_out
+  dem: ./dem.tif
+  flowline: {fl_yaml.name}
+""",
+                encoding="utf-8",
+            )
+            fake_fl_cfg = {
+                "sModel": "pyflowline",
+                "sRegion": "other_region",
+                "iCase_index": 99,
+                "sWorkspace_output": "/should/not/win",
+                "sFilename_dem": "/should/not/win/dem.tif",
+                "sMesh_type": "mpas",
+                "dResolution_meter": 4000.0,
+                "nOutlet": 3,
+                "iFlag_multiple_outlet": 1,
+                "mesh_config": {"sMesh_type": "mpas", "dResolution_meter": 4000.0},
+            }
+            with patch(
+                "pyflowline.config.config_manager.load_workflow_config",
+                return_value=fake_fl_cfg,
+            ):
+                cfg = load_workflow_config(hw_yaml)
+
+            # pyhexwatershed-owned keys preserved
+            self.assertEqual(cfg["sModel"], "pyhexwatershed")
+            self.assertEqual(cfg["sRegion"], "susquehanna")
+            self.assertEqual(cfg["iCase_index"], 7)
+            self.assertEqual(cfg["sWorkspace_output"], str((tmp_path / "hw_out").resolve()))
+            self.assertEqual(cfg["sFilename_dem"], str((tmp_path / "dem.tif").resolve()))
+            # child keys merged when unset in parent
+            self.assertEqual(cfg["sMesh_type"], "mpas")
+            self.assertEqual(cfg["dResolution_meter"], 4000.0)
+            self.assertEqual(cfg["nOutlet"], 3)
+            self.assertEqual(cfg["iFlag_multiple_outlet"], 1)
+            self.assertEqual(cfg["mesh_config"], fake_fl_cfg["mesh_config"])
 
 
 if __name__ == "__main__":
