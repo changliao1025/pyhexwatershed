@@ -144,6 +144,13 @@ class hexwatershedcase:
     sFilename_model_configuration = ""
     sFilename_basins = ""
     sFilename_hexwatershed_bin = ""
+    sFilename_elevation = ""
+    sFilename_slope = ""
+    sFilename_drainage_area = ""
+    sFilename_flow_direction = ""
+    sFilename_distance_to_outlet = ""
+    sFilename_variable_polyline = ""
+    sFilename_variable_polygon = ""
     sFilename_animation_json = ""
 
     sRegion = ""
@@ -158,7 +165,6 @@ class hexwatershedcase:
     sWorkspace_output_pyflowline = ""
     sWorkspace_output_hexwatershed = ""
     aBasin: list = []
-    _effective_config: dict | None = None
 
     iFlag_visual = iFlag_visual
     if iFlag_visual is not None:
@@ -167,10 +173,6 @@ class hexwatershedcase:
     else:
         _animate = None  # type: ignore[assignment]
         plot = None  # type: ignore[assignment]
-
-    # hpc feature
-    _pyhexwatershed_create_hpc_job = _pyhexwatershed_create_hpc_job
-    _pyhexwatershed_submit_hpc_job = _pyhexwatershed_submit_hpc_job
 
     def __init__(self, aConfig_in):
         print("HexWatershed compset is being initialized")
@@ -300,6 +302,21 @@ class hexwatershedcase:
 
         sPath = str(Path(self.sWorkspace_output) / sCase)
         self.sWorkspace_output = sPath
+        try:
+            Path(sPath).mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            print(f"Failed to create directory {sPath} due to error: {e}")
+            print("You should provide a valid path to create the output directory")
+            return
+        else:
+            print(f"Directory {sPath} created successfully")
+
+        sMesh_type = aConfig_in.get("sMesh_type", "hexagon")
+
+        if "dResolution_meter" in aConfig_in:
+            self.dResolution_meter = float(aConfig_in["dResolution_meter"])
+        else:
+            print("Please specify resolution.")
 
         if "sJob" in aConfig_in:
             self.sJob = aConfig_in["sJob"]
@@ -309,27 +326,48 @@ class hexwatershedcase:
         else:
             self.sFilename_basins = ""
 
-        self.sWorkspace_output_hexwatershed = str(Path(self.sWorkspace_output) / "hexwatershed")
-        self.sWorkspace_output_pyflowline = str(Path(self.sWorkspace_output) / "pyflowline")
+        sPath = str(Path(self.sWorkspace_output) / "hexwatershed")
+        self.sWorkspace_output_hexwatershed = sPath
+        Path(sPath).mkdir(parents=True, exist_ok=True)
+
+        sPath = str(Path(self.sWorkspace_output) / "pyflowline")
+        self.sWorkspace_output_pyflowline = sPath
+        Path(sPath).mkdir(parents=True, exist_ok=True)
 
         self.sFilename_hexwatershed_json = os.path.join(
-            self.sWorkspace_output_hexwatershed, "hexwatershed.json"
+            str(Path(self.sWorkspace_output_hexwatershed)), "hexwatershed.json"
         )
+
+        # individual output variables
+        self.sFilename_elevation = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)), sMesh_type + "_elevation.geojson"
+        )
+        self.sFilename_slope = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)), sMesh_type + "_slope.geojson"
+        )
+        self.sFilename_drainage_area = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)), sMesh_type + "_drainage_area.geojson"
+        )
+        self.sFilename_flow_direction = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)), sMesh_type + "_flow_direction.geojson"
+        )
+        self.sFilename_distance_to_outlet = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)),
+            sMesh_type + "_distance_to_outlet.geojson",
+        )
+
+        self.sFilename_variable_polyline = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)),
+            sMesh_type + "_variable_polyline.geojson",
+        )
+        self.sFilename_variable_polygon = os.path.join(
+            str(Path(self.sWorkspace_output_hexwatershed)), sMesh_type + "_variable_polygon.geojson"
+        )
+
         self.sFilename_animation_json = os.path.join(
-            self.sWorkspace_output_hexwatershed, "animation.json"
+            str(Path(self.sWorkspace_output_hexwatershed)), "animation.json"
         )
         return
-
-    @property
-    def dResolution_meter(self) -> float:
-        """Mesh resolution (meters) owned by pyearthmesh/pyflowline."""
-        if self.pPyFlowline is not None:
-            if hasattr(self.pPyFlowline, "dResolution_meter"):
-                return float(self.pPyFlowline.dResolution_meter)
-            mesh_case = getattr(self.pPyFlowline, "pMesh_case", None)
-            if mesh_case is not None and isinstance(getattr(mesh_case, "config", None), dict):
-                return float(mesh_case.config.get("dResolution_meter", 0.0))
-        return 0.0
 
     @property
     def sMesh_type(self) -> str:
@@ -344,37 +382,6 @@ class hexwatershedcase:
         return os.path.join(
             str(Path(self.sWorkspace_output_pyflowline)), self.sMesh_type + ".geojson"
         )
-
-    def _mesh_output_filename(self, suffix: str) -> str:
-        return os.path.join(self.sWorkspace_output_hexwatershed, f"{self.sMesh_type}_{suffix}")
-
-    @property
-    def sFilename_elevation(self) -> str:
-        return self._mesh_output_filename("elevation.geojson")
-
-    @property
-    def sFilename_slope(self) -> str:
-        return self._mesh_output_filename("slope.geojson")
-
-    @property
-    def sFilename_drainage_area(self) -> str:
-        return self._mesh_output_filename("drainage_area.geojson")
-
-    @property
-    def sFilename_flow_direction(self) -> str:
-        return self._mesh_output_filename("flow_direction.geojson")
-
-    @property
-    def sFilename_distance_to_outlet(self) -> str:
-        return self._mesh_output_filename("distance_to_outlet.geojson")
-
-    @property
-    def sFilename_variable_polyline(self) -> str:
-        return self._mesh_output_filename("variable_polyline.geojson")
-
-    @property
-    def sFilename_variable_polygon(self) -> str:
-        return self._mesh_output_filename("variable_polygon.geojson")
 
     def tojson(self):
         aSkip = ["aBasin"]
@@ -391,23 +398,11 @@ class hexwatershedcase:
         """Internal helper: write runtime configuration.json and configuration_basin.json for C++."""
         from pyhexwatershed.config.config_manager import _dump_backend_json
 
-        # Serialize only the 7 basin keys read by C++ hexwatershed (src/json/basin.cpp)
+        # Serialize pyflowline's basin objects directly to JSON for the HexWatershed C++ binary,
+        # decoupling C++ backend JSON generation from pyflowline's YAML-only config API.
         sFilename_basins_json = os.path.join(self.sWorkspace_output, "configuration_basin.json")
         basins_src = getattr(self.pPyFlowline, "aBasin", None) or self.aBasin
-        cpp_basin_keys = (
-            "lBasinID",
-            "dLongitude_outlet_degree",
-            "dLatitude_outlet_degree",
-            "dAccumulation_threshold",
-            "dBreach_threshold",
-            "lCellID_outlet",
-            "iFlag_endorheic",
-        )
-        basin_dicts = []
-        for pBasin in basins_src:
-            raw = json.loads(pBasin.tojson())
-            projected = {k: raw[k] for k in cpp_basin_keys if k in raw}
-            basin_dicts.append(projected)
+        basin_dicts = [json.loads(pBasin.tojson()) for pBasin in basins_src]
         _dump_backend_json(basin_dicts, Path(sFilename_basins_json))
 
         aSkip = [
@@ -417,7 +412,6 @@ class hexwatershedcase:
             "aCellID_outlet",
             "aCell",
             "pPyFlowline",
-            "_effective_config",
         ]
         obj_backend = self.__dict__.copy()
         for sKey in aSkip:
@@ -456,7 +450,6 @@ class hexwatershedcase:
             "aCellID_outlet",
             "aCell",
             "pPyFlowline",
-            "_effective_config",
         ]
 
         obj = self.__dict__.copy()
@@ -482,26 +475,6 @@ class hexwatershedcase:
         print("Started setting up model")
         ptimer = pytimer()
         ptimer.start()
-        # Create output workspaces on setup (kept side-effect-free during __init__/load)
-        for ws in (
-            self.sWorkspace_output,
-            self.sWorkspace_output_hexwatershed,
-            self.sWorkspace_output_pyflowline,
-        ):
-            if ws:
-                Path(ws).mkdir(parents=True, exist_ok=True)
-        for pBasin in self.aBasin:
-            ws_basin = getattr(pBasin, "sWorkspace_output_basin", "")
-            if ws_basin:
-                Path(ws_basin).mkdir(parents=True, exist_ok=True)
-        # Write effective_config.yaml for reproducibility
-        effective_cfg = getattr(self, "_effective_config", None)
-        if isinstance(effective_cfg, dict) and self.sWorkspace_output:
-            from pyhexwatershed.config.config_manager import dump_workflow_config
-
-            dump_workflow_config(
-                effective_cfg, Path(self.sWorkspace_output) / "effective_config.yaml"
-            )
         # setup the pyflowline
         self.pPyFlowline.pyflowline_setup()
         # setup the hexwatershed
