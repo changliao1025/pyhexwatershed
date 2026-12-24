@@ -74,35 +74,33 @@ class TestConfigManager(unittest.TestCase):
 
     def test_workflow_spec_and_compile(self):
         spec = WorkflowSpec(
-            mesh_type="MPAS",
             case_index=2,
             date="20261104",
-            resolutions={"meter": 3000.0, "degree": 0.05, "accumulation_threshold": 50000.0},
-            region={
-                "name": "test_domain",
-                "bbox": {"left": -80, "right": -75, "bottom": 39, "top": 43},
+            resolutions={
+                "accumulation_threshold": 50000.0,
+                "breach_threshold": 15.0,
+                "missing_value_dem": -9999.0,
             },
-            flags={"create_mesh": True, "elevation_profile": True, "use_mesh_dem": True},
+            region={"name": "test_domain"},
+            flags={"elevation_profile": True, "force_watershed_boundary": True},
             paths={"dem": "./dem.tif", "workspace_output": "./output"},
         )
 
         compiled = compile_workflow(spec)
-        self.assertEqual(compiled["sMesh_type"], "mpas")
-        self.assertEqual(compiled["iMesh_type"], 4)
         self.assertEqual(compiled["iCase_index"], 2)
         self.assertEqual(compiled["sDate"], "20261104")
-        self.assertEqual(compiled["dResolution_meter"], 3000.0)
-        self.assertEqual(compiled["dResolution_degree"], 0.05)
+        self.assertEqual(compiled["sRegion"], "test_domain")
         self.assertEqual(compiled["dAccumulation_threshold"], 50000.0)
-        self.assertEqual(compiled["dLongitude_left"], -80.0)
-        self.assertEqual(compiled["dLongitude_right"], -75.0)
-        self.assertEqual(compiled["dLatitude_bot"], 39.0)
-        self.assertEqual(compiled["dLatitude_top"], 43.0)
-        self.assertEqual(compiled["iFlag_create_mesh"], 1)
+        self.assertEqual(compiled["dBreach_threshold"], 15.0)
+        self.assertEqual(compiled["dMissing_value_dem"], -9999.0)
         self.assertEqual(compiled["iFlag_elevation_profile"], 1)
-        self.assertEqual(compiled["iFlag_use_mesh_dem"], 1)
+        self.assertEqual(compiled["iFlag_force_watershed_boundary"], 1)
         self.assertEqual(compiled["sFilename_dem"], "./dem.tif")
         self.assertEqual(compiled["sWorkspace_output"], "./output")
+        self.assertNotIn("iMesh_type", compiled)
+        self.assertNotIn("sMesh_type", compiled)
+        self.assertNotIn("dResolution_meter", compiled)
+        self.assertNotIn("jigsaw", compiled)
 
     def test_yaml_parsing_and_json_rejection(self):
         data = {
@@ -149,12 +147,11 @@ class TestConfigManager(unittest.TestCase):
 
             yaml_content = """# Test Config
 workflow:
-  mesh_type: square
   case_index: 3
   date: "20261104"
 
 resolutions:
-  meter: 10000.0
+  breach_threshold: 12.0
 
 paths:
   workspace_input: ./input_dir
@@ -164,10 +161,8 @@ paths:
             yaml_file.write_text(yaml_content, encoding="utf-8")
 
             config_dict = load_workflow_config(yaml_file)
-            self.assertEqual(config_dict["sMesh_type"], "square")
-            self.assertEqual(config_dict["iMesh_type"], 2)
             self.assertEqual(config_dict["iCase_index"], 3)
-            self.assertEqual(config_dict["dResolution_meter"], 10000.0)
+            self.assertEqual(config_dict["dBreach_threshold"], 12.0)
 
             self.assertEqual(
                 config_dict["sWorkspace_input"], str((tmp_path / "input_dir").resolve())
@@ -236,16 +231,15 @@ paths:
             yaml_path = susq_dir / f"{yaml_stem}.yaml"
             self.assertTrue(yaml_path.exists(), f"{yaml_path} does not exist")
             cfg = load_workflow_config(yaml_path)
-            self.assertIn("sMesh_type", cfg)
             self.assertIn("sWorkspace_output", cfg)
-            self.assertIn("dResolution_meter", cfg)
+            self.assertIn("sFilename_dem", cfg)
+            self.assertNotIn("iMesh_type", cfg)
+            self.assertNotIn("dResolution_meter", cfg)
 
         huanghe_yaml = example_dir / "huanghe" / "pyhexwatershed_huanghe_mpas.yaml"
         if huanghe_yaml.exists():
             cfg_hh = load_workflow_config(huanghe_yaml)
             self.assertEqual(cfg_hh["sRegion"], "huanghe")
-            self.assertEqual(cfg_hh["sMesh_type"], "mpas")
-            self.assertEqual(cfg_hh["dResolution_meter"], 3000.0)
 
     def test_load_configuration_with_overrides(self):
         example_dir = project_root() / "examples"
@@ -255,12 +249,9 @@ paths:
             case = load_configuration(
                 susq_hexagon_yaml,
                 workspace_output=tmp_dir,
-                resolution_meter=7500.0,
                 case_index=9,
             )
             self.assertEqual(case.iCase_index, 9)
-            self.assertEqual(case.dResolution_meter, 7500.0)
-            self.assertEqual(case.sMesh_type, "hexagon")
             self.assertIsNotNone(case.pPyFlowline)
             self.assertGreater(len(case.aBasin), 0)
             self.assertFalse(hasattr(case, "export_config_to_yaml"))
@@ -285,19 +276,16 @@ paths:
             yaml_out = tmp_path / "test_template.yaml"
             cfg_yaml = create_configuration(
                 yaml_out,
-                mesh_type="hexagon",
                 case_index=5,
-                resolution_meter=10000.0,
                 workspace_input=tmp_path / "input",
                 workspace_output=tmp_path / "output",
-                use_mesh_dem=True,
             )
             self.assertTrue(yaml_out.exists())
             self.assertTrue((tmp_path / "test_template_basins.yaml").exists())
             self.assertIn("workflow", cfg_yaml)
-            self.assertEqual(cfg_yaml["workflow"]["mesh_type"], "hexagon")
-            self.assertEqual(cfg_yaml["resolutions"]["meter"], 10000.0)
-            self.assertTrue(cfg_yaml["flags"]["use_mesh_dem"])
+            self.assertNotIn("mesh_type", cfg_yaml["workflow"])
+            self.assertNotIn("meter", cfg_yaml["resolutions"])
+            self.assertNotIn("bbox", cfg_yaml.get("region", {}))
 
             standalone_basins = tmp_path / "standalone_basins.yaml"
             basins = create_basin_configuration(standalone_basins, n_basins=2)
@@ -307,9 +295,7 @@ paths:
             flat_yaml_out = tmp_path / "test_template_flat.yaml"
             cfg_flat = create_configuration(
                 flat_yaml_out,
-                mesh_type="mpas",
                 case_index=2,
-                resolution_meter=2500.0,
                 workspace_input=tmp_path / "input",
                 workspace_output=tmp_path / "output",
                 sectioned=False,
@@ -317,8 +303,10 @@ paths:
             )
             self.assertTrue(flat_yaml_out.exists())
             self.assertTrue((tmp_path / "test_template_flat_basins.yaml").exists())
-            self.assertEqual(cfg_flat["sMesh_type"], "mpas")
+            self.assertEqual(cfg_flat["iCase_index"], 2)
             self.assertEqual(cfg_flat["sFilename_hexwatershed_bin"], "/usr/local/bin/hexwatershed")
+            self.assertNotIn("sMesh_type", cfg_flat)
+            self.assertNotIn("dResolution_meter", cfg_flat)
 
             with self.assertRaises(ValueError):
                 create_configuration(tmp_path / "test_template.json")
@@ -347,7 +335,7 @@ paths:
 
     def test_force_watershed_boundary_flag(self):
         spec_dict = {
-            "workflow": {"mesh_type": "mpas"},
+            "workflow": {"case_index": 1},
             "flags": {"force_watershed_boundary": True},
         }
         cfg = compile_workflow(spec_dict)
@@ -357,28 +345,23 @@ paths:
         self.assertEqual(case.iFlag_force_watershed_boundary, 1)
         self.assertEqual(case.pPyFlowline.iFlag_force_watershed_boundary, 1)
 
-    def test_run_jigsaw_flag(self):
+    def test_jigsaw_and_mesh_keys_not_compiled(self):
         spec_dict = {
             "workflow": {"mesh_type": "mpas"},
-            "flags": {"run_jigsaw": True},
+            "flags": {"run_jigsaw": True, "create_mesh": True},
+            "jigsaw": {"standalone": True},
         }
         cfg = compile_workflow(spec_dict)
-        self.assertEqual(cfg["iFlag_run_jigsaw"], 1)
+        self.assertNotIn("iFlag_run_jigsaw", cfg)
+        self.assertNotIn("iFlag_create_mesh", cfg)
+        self.assertNotIn("jigsaw", cfg)
+        self.assertNotIn("aConfig_jigsaw", cfg)
+        self.assertNotIn("sMesh_type", cfg)
+        self.assertNotIn("iMesh_type", cfg)
 
         case = create_workflow(spec_dict)
         self.assertFalse(hasattr(case, "iFlag_run_jigsaw"))
-
-        spec_dict_false = {
-            "workflow": {"mesh_type": "mpas"},
-            "flags": {"run_jigsaw": False},
-            "jigsaw": {"standalone": True},
-        }
-        cfg_false = compile_workflow(spec_dict_false)
-        self.assertEqual(cfg_false["iFlag_run_jigsaw"], 0)
-
-        case_false = create_workflow(spec_dict_false)
-        self.assertFalse(hasattr(case_false, "iFlag_run_jigsaw"))
-        self.assertFalse(hasattr(case_false, "pyhexwatershed_export_config"))
+        self.assertFalse(hasattr(case, "pyhexwatershed_export_config"))
 
     def test_unsupported_extension_and_env_expansion(self):
         import os
@@ -475,6 +458,56 @@ paths:
             self.assertEqual(cfg["nOutlet"], 3)
             self.assertEqual(cfg["iFlag_multiple_outlet"], 1)
             self.assertEqual(cfg["mesh_config"], fake_fl_cfg["mesh_config"])
+
+    def test_strict_unknown_section_and_kwargs_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            bad_section_yaml = tmp_path / "bad_section.yaml"
+            bad_section_yaml.write_text(
+                "workflow:\n  model: pyhexwatershed\ntypo_section:\n  a: 1\n", encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                load_workflow_config(bad_section_yaml)
+
+            good_yaml = tmp_path / "good.yaml"
+            good_yaml.write_text("workflow:\n  model: pyhexwatershed\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_configuration(good_yaml, nonexistent_param=123)
+
+            with self.assertRaises(ValueError):
+                create_workflow({"workflow": {"model": "pyhexwatershed"}}, nonexistent_param=123)
+
+            with self.assertRaises(ValueError):
+                create_configuration(tmp_path / "out.yaml", nonexistent_param=123)
+
+    def test_load_configuration_is_side_effect_free_and_lazy_filenames(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_dir = Path(tmp_dir) / "never_created_on_load"
+            case = create_workflow(
+                {
+                    "workflow": {"model": "pyhexwatershed", "case_index": 2, "date": "20261225"},
+                    "paths": {"workspace_output": str(out_dir)},
+                }
+            )
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(Path(case.sWorkspace_output).exists())
+            self.assertFalse(Path(case.sWorkspace_output_hexwatershed).exists())
+            self.assertFalse(Path(case.sWorkspace_output_pyflowline).exists())
+            # Lazy output filenames follow pPyFlowline.sMesh_type dynamically
+            case.pPyFlowline.sMesh_type = "mpas"
+            self.assertTrue(case.sFilename_elevation.endswith("mpas_elevation.geojson"))
+            self.assertTrue(case.sFilename_flow_direction.endswith("mpas_flow_direction.geojson"))
+
+            # setup() creates directories and writes effective_config.yaml
+            from unittest.mock import patch
+
+            with patch.object(case.pPyFlowline, "pyflowline_setup", return_value=None):
+                case.setup()
+            eff_path = Path(case.sWorkspace_output) / "effective_config.yaml"
+            self.assertTrue(eff_path.is_file())
+            eff_data = _parse_config_file(eff_path)
+            self.assertEqual(eff_data["iCase_index"], 2)
+            self.assertIn("mesh_config", eff_data)
 
 
 if __name__ == "__main__":

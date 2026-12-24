@@ -15,7 +15,6 @@ import importlib.resources as importlib_resources
 import json
 import os
 import platform
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -58,21 +57,7 @@ def join_project_path(*args: str) -> Path:
 # 2. Default Configuration Dictionaries
 # ==============================================================================
 
-DEFAULT_BASIN_CONFIG: dict[str, Any] = {
-    "lBasinID": 1,
-    "dLatitude_outlet_degree": -180.0,
-    "dLongitude_outlet_degree": 180.0,
-    "dAccumulation_threshold": 100000.0,
-    "dThreshold_small_river": 10000.0,
-    "iFlag_dam": 0,
-    "iFlag_debug": 0,
-    "iFlag_disconnected": 0,
-    "sFilename_dam": "ICoM_dams.csv",
-    "sFilename_flowline_filter": "streamord7above.shp",
-    "sFilename_flowline_raw": "allflowline.shp",
-    "sFilename_flowline_topo": "flowline.csv",
-    "sWorkspace_output_basin": "",
-}
+from pyflowline.config.config_manager import DEFAULT_BASIN_CONFIG
 
 DEFAULT_HEXWATERSHED_CONFIG: dict[str, Any] = {
     "iFlag_resample_method": 2,
@@ -83,30 +68,23 @@ DEFAULT_HEXWATERSHED_CONFIG: dict[str, Any] = {
     "iFlag_stream_burning_topology": 1,
     "iFlag_force_watershed_boundary": 0,
     "iFlag_endorheic_lake": 0,
-    "iMesh_type": 1,
-    "iFlag_use_mesh_dem": 0,
     "iFlag_user_provided_binary": 0,
     "iFlag_slurm": 0,
     "iFlag_save_elevation": 1,
     "nOutlet": 1,
     "iCase_index": 1,
-    "dResolution_meter": 50000.0,
     "dAccumulation_threshold": 100000.0,
     "dMissing_value_dem": -9999.0,
     "dBreach_threshold": 10.0,
     "sRegion": "susquehanna",
     "sModel": "pyhexwatershed",
-    "sMesh_type": "hexagon",
     "sJob": "hexwatershed",
     "sDate": "20220202",
-    "flowline_info": "flowline_info.json",
-    "sFilename_elevation": "elevation.geojson",
     "sWorkspace_input": "",
     "sWorkspace_output": "./output",
     "sFilename_model_configuration": "",
     "sFilename_dem": "",
     "sFilename_flowline_configuration": "",
-    "sFilename_hexwatershed": "hexwatershed",
     "sFilename_hexwatershed_bin": "",
 }
 
@@ -215,6 +193,7 @@ def _clean_for_export(obj: Any) -> Any:
                 "pRTree_mesh",
                 "pRTree_flowline",
                 "pRTree_edge",
+                "_effective_config",
             )
         }
     if isinstance(obj, list):
@@ -276,30 +255,18 @@ def _normalize_basin_dict(basin: dict[str, Any]) -> dict[str, Any]:
 
     if "accumulation_threshold" in basin:
         res["dAccumulation_threshold"] = float(basin["accumulation_threshold"])
-    if "small_river_threshold" in basin:
-        res["dThreshold_small_river"] = float(basin["small_river_threshold"])
-    if "small_river" in basin:
-        res["dThreshold_small_river"] = float(basin["small_river"])
+    if "breach_threshold" in basin:
+        res["dBreach_threshold"] = float(basin["breach_threshold"])
+    if "cell_id_outlet" in basin:
+        res["lCellID_outlet"] = int(basin["cell_id_outlet"])
 
     flags = basin.get("flags", {})
     if isinstance(flags, dict):
-        if "dam" in flags:
-            res["iFlag_dam"] = int(flags["dam"])
-        if "debug" in flags:
-            res["iFlag_debug"] = int(flags["debug"])
-        if "disconnected" in flags:
-            res["iFlag_disconnected"] = int(flags["disconnected"])
+        if "endorheic" in flags:
+            res["iFlag_endorheic"] = int(flags["endorheic"])
 
     paths = basin.get("paths", {})
     if isinstance(paths, dict):
-        if "dam" in paths:
-            res["sFilename_dam"] = _select_platform_path(paths["dam"])
-        if "flowline_filter" in paths:
-            res["sFilename_flowline_filter"] = _select_platform_path(paths["flowline_filter"])
-        if "flowline_raw" in paths:
-            res["sFilename_flowline_raw"] = _select_platform_path(paths["flowline_raw"])
-        if "flowline_topo" in paths:
-            res["sFilename_flowline_topo"] = _select_platform_path(paths["flowline_topo"])
         if "output_basin" in paths:
             res["sWorkspace_output_basin"] = _select_platform_path(paths["output_basin"])
 
@@ -320,7 +287,6 @@ class WorkflowSpec:
 
     def __init__(
         self,
-        mesh_type: str = "hexagon",
         case_index: int = 1,
         date: str | None = None,
         model: str = "pyhexwatershed",
@@ -330,9 +296,7 @@ class WorkflowSpec:
         paths: dict[str, Any] | None = None,
         flags: dict[str, Any] | None = None,
         basins: list[dict[str, Any]] | None = None,
-        jigsaw: dict[str, Any] | None = None,
     ):
-        self.mesh_type = str(mesh_type).lower()
         self.case_index = int(case_index)
         self.date = date
         self.model = model
@@ -342,13 +306,11 @@ class WorkflowSpec:
         self.paths = dict(paths or {})
         self.flags = dict(flags or {})
         self.basins = list(basins or [])
-        self.jigsaw = dict(jigsaw or {})
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WorkflowSpec:
         workflow = data.get("workflow", {}) or {}
         return cls(
-            mesh_type=workflow.get("mesh_type", data.get("sMesh_type", "hexagon")),
             case_index=workflow.get("case_index", data.get("iCase_index", 1)),
             date=workflow.get("date", data.get("sDate")),
             model=workflow.get("model", data.get("sModel", "pyhexwatershed")),
@@ -358,13 +320,11 @@ class WorkflowSpec:
             paths=data.get("paths", {}),
             flags=data.get("flags", {}),
             basins=data.get("basins", []),
-            jigsaw=data.get("jigsaw", {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
-        res = {
+        return {
             "workflow": {
-                "mesh_type": self.mesh_type,
                 "case_index": self.case_index,
                 "date": self.date,
                 "model": self.model,
@@ -376,9 +336,6 @@ class WorkflowSpec:
             "flags": self.flags,
             "basins": self.basins,
         }
-        if self.jigsaw:
-            res["jigsaw"] = self.jigsaw
-        return res
 
 
 def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str, Any]:
@@ -397,7 +354,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     # Start with default configuration
     native = DEFAULT_HEXWATERSHED_CONFIG.copy()
 
-    # Pass through any existing top-level native keys (for backward compatibility)
+    # Pass through any existing top-level native keys
     for k, v in raw.items():
         if k in native:
             native[k] = v
@@ -405,8 +362,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     # Section 1: workflow
     workflow = raw.get("workflow", {})
     if isinstance(workflow, dict) and workflow:
-        if "mesh_type" in workflow:
-            native["sMesh_type"] = str(workflow["mesh_type"]).lower()
         if "case_index" in workflow:
             native["iCase_index"] = int(workflow["case_index"])
         if "date" in workflow and workflow["date"]:
@@ -419,8 +374,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             native["sJob"] = "hexwatershed"
         if "region" in workflow:
             native["sRegion"] = str(workflow["region"])
-        if "dggrid_type" in workflow:
-            native["sDggrid_type"] = str(workflow["dggrid_type"])
         if "outlets" in workflow:
             native["nOutlet"] = int(workflow["outlets"])
         elif "nOutlet" in workflow:
@@ -429,24 +382,11 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     # Section 2: resolutions
     resolutions = raw.get("resolutions", {})
     if isinstance(resolutions, dict) and resolutions:
-        if "degree" in resolutions and resolutions["degree"] is not None:
-            native["dResolution_degree"] = float(resolutions["degree"])
-        if "meter" in resolutions and resolutions["meter"] is not None:
-            native["dResolution_meter"] = float(resolutions["meter"])
-        if "resolution_index" in resolutions and resolutions["resolution_index"] is not None:
-            native["iResolution_index"] = int(resolutions["resolution_index"])
         if (
             "accumulation_threshold" in resolutions
             and resolutions["accumulation_threshold"] is not None
         ):
             native["dAccumulation_threshold"] = float(resolutions["accumulation_threshold"])
-        if (
-            "small_river_threshold" in resolutions
-            and resolutions["small_river_threshold"] is not None
-        ):
-            native["dThreshold_small_river"] = float(resolutions["small_river_threshold"])
-        elif "small_river" in resolutions and resolutions["small_river"] is not None:
-            native["dThreshold_small_river"] = float(resolutions["small_river"])
         if "missing_value_dem" in resolutions and resolutions["missing_value_dem"] is not None:
             native["dMissing_value_dem"] = float(resolutions["missing_value_dem"])
         if "breach_threshold" in resolutions and resolutions["breach_threshold"] is not None:
@@ -458,48 +398,11 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         if "name" in region and region["name"]:
             native["sRegion"] = str(region["name"])
 
-        bbox = region.get("bbox", {})
-        if isinstance(bbox, dict):
-            if "left" in bbox:
-                native["dLongitude_left"] = float(bbox["left"])
-            if "right" in bbox:
-                native["dLongitude_right"] = float(bbox["right"])
-            if "bottom" in bbox:
-                native["dLatitude_bot"] = float(bbox["bottom"])
-            if "top" in bbox:
-                native["dLatitude_top"] = float(bbox["top"])
-
-        for k_src, k_dst in (
-            ("longitude_left", "dLongitude_left"),
-            ("longitude_right", "dLongitude_right"),
-            ("latitude_bot", "dLatitude_bot"),
-            ("latitude_bottom", "dLatitude_bot"),
-            ("latitude_top", "dLatitude_top"),
-        ):
-            if k_src in region and region[k_src] is not None:
-                native[k_dst] = float(region[k_src])
-
-        outlet = region.get("outlet", {})
-        if isinstance(outlet, dict):
-            if "longitude" in outlet:
-                native["dLongitude_outlet_degree"] = float(outlet["longitude"])
-            if "latitude" in outlet:
-                native["dLatitude_outlet_degree"] = float(outlet["latitude"])
-        elif "dLongitude_outlet_degree" in region:
-            native["dLongitude_outlet_degree"] = float(region["dLongitude_outlet_degree"])
-            native["dLatitude_outlet_degree"] = float(region["dLatitude_outlet_degree"])
-
     # Section 4: flags
     flags = raw.get("flags", {})
     if isinstance(flags, dict) and flags:
         flag_map = {
-            "create_mesh": "iFlag_create_mesh",
-            "save_mesh": "iFlag_save_mesh",
-            "simplification": "iFlag_simplification",
-            "intersect": "iFlag_intersect",
             "flowline": "iFlag_flowline",
-            "use_mesh_dem": "iFlag_use_mesh_dem",
-            "rotation": "iFlag_rotation",
             "stream_burning_topology": "iFlag_stream_burning_topology",
             "resample_method": "iFlag_resample_method",
             "global": "iFlag_global",
@@ -507,17 +410,10 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "elevation_profile": "iFlag_elevation_profile",
             "save_elevation": "iFlag_save_elevation",
             "profile": "iFlag_profile",
-            "antarctic": "iFlag_antarctic",
-            "mesh_boundary": "iFlag_mesh_boundary",
             "force_watershed_boundary": "iFlag_force_watershed_boundary",
             "endorheic_lake": "iFlag_endorheic_lake",
-            "merge_reach": "iFlag_merge_reach",
             "user_provided_binary": "iFlag_user_provided_binary",
             "slurm": "iFlag_slurm",
-            "use_shapefile_extent": "iFlag_use_shapefile_extent",
-            "run_jigsaw": "iFlag_run_jigsaw",
-            "iFlag_run_jigsaw": "iFlag_run_jigsaw",
-            "process_coastline": "iFlag_process_coastline",
         }
         for flag_k, native_k in flag_map.items():
             if flag_k in flags and flags[flag_k] is not None:
@@ -536,21 +432,12 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "workspace_data": "sWorkspace_data",
             "workspace_project": "sWorkspace_project",
             "workspace_bin": "sWorkspace_bin",
-            "spatial_reference": "sFilename_spatial_reference",
             "dem": "sFilename_dem",
-            "mesh_netcdf": "sFilename_mesh_netcdf",
-            "mpas_mesh_netcdf": "sFilename_mesh_netcdf",
-            "jigsaw_mesh_netcdf": "sFilename_jigsaw_mesh_netcdf",
-            "jigsaw_configuration": "sFilename_jigsaw_configuration",
-            "mesh_boundary": "sFilename_mesh_boundary",
             "basins": "sFilename_basins",
             "flowline": "sFilename_flowline_configuration",
             "flowline_configuration": "sFilename_flowline_configuration",
-            "hexwatershed": "sFilename_hexwatershed",
+            "hexwatershed": "sFilename_hexwatershed_bin",
             "hexwatershed_bin": "sFilename_hexwatershed_bin",
-            "flowline_info": "flowline_info",
-            "mesh_info": "sFilename_mesh_info",
-            "elevation": "sFilename_elevation",
             "model_configuration": "sFilename_model_configuration",
         }
         for path_k, native_k in path_map.items():
@@ -560,14 +447,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         for k, v in paths.items():
             if k.startswith("sFilename_") or k.startswith("sWorkspace_"):
                 native[k] = _select_platform_path(v)
-
-        # If hexwatershed was provided as a path to a binary and hexwatershed_bin wasn't given
-        if ("hexwatershed" in paths and paths["hexwatershed"] is not None) and (
-            "hexwatershed_bin" not in paths or paths["hexwatershed_bin"] is None
-        ):
-            hw_val = native.get("sFilename_hexwatershed", "")
-            if "/" in hw_val or "\\" in hw_val or os.path.isabs(hw_val):
-                native["sFilename_hexwatershed_bin"] = hw_val
 
         # Automatically enable user_provided_binary when a binary path is configured
         if native.get("sFilename_hexwatershed_bin"):
@@ -586,35 +465,10 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             if len(compiled_basins) > 1:
                 native["iFlag_multiple_outlet"] = 1
 
-    # Section 7: jigsaw
-    flags_dict = flags if isinstance(flags, dict) else {}
-    jigsaw = raw.get("jigsaw") or raw.get("aConfig_jigsaw")
-    if isinstance(jigsaw, dict) and jigsaw:
-        native["jigsaw"] = jigsaw.copy()
-        native["aConfig_jigsaw"] = native["jigsaw"]
-        if (
-            "run_jigsaw" not in flags_dict
-            and "iFlag_run_jigsaw" not in flags_dict
-            and "iFlag_run_jigsaw" not in raw
-        ):
-            native["iFlag_run_jigsaw"] = 1
-
     # Date normalization
     if not native.get("sDate"):
         pDate = datetime.datetime.today()
         native["sDate"] = f"{pDate.year:04d}{pDate.month:02d}{pDate.day:02d}"
-
-    # Map mesh type string to mesh type integer code if needed
-    mesh_type_str = str(native.get("sMesh_type", "hexagon")).lower()
-    mesh_map = {
-        "hexagon": 1,
-        "square": 2,
-        "latlon": 3,
-        "mpas": 4,
-        "dggrid": 5,
-        "tin": 6,
-    }
-    native["iMesh_type"] = mesh_map.get(mesh_type_str, 1)
 
     # Carry forward config_file reference if present
     if "config_file" in raw:
@@ -656,6 +510,24 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     if not isinstance(raw_dict, dict):
         raise ValueError(f"Configuration in {resolved_path} must be a dictionary / mapping object")
 
+    allowed_top_level = {
+        "workflow",
+        "resolutions",
+        "region",
+        "flags",
+        "paths",
+        "basins",
+        "jigsaw",
+        "preprocessing",
+        "aBasin",
+        "config_file",
+    } | set(DEFAULT_HEXWATERSHED_CONFIG)
+    unknown_sections = set(raw_dict) - allowed_top_level
+    if unknown_sections:
+        raise ValueError(
+            f"Unknown top-level configuration section(s): {', '.join(sorted(unknown_sections))}"
+        )
+
     raw_dict["config_file"] = resolved_path
 
     # Compile into native dictionary
@@ -666,10 +538,7 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     path_keys = [
         "sWorkspace_input",
         "sWorkspace_output",
-        "sFilename_spatial_reference",
         "sFilename_dem",
-        "sFilename_mesh_netcdf",
-        "sFilename_mesh_boundary",
         "sFilename_basins",
         "sFilename_flowline_configuration",
         "sFilename_hexwatershed_bin",
@@ -786,9 +655,6 @@ def _instantiate_workflow(aConfig: dict[str, Any], load_external_basins: bool = 
 
     from pyhexwatershed.classes.pycase import hexwatershedcase
 
-    sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
-    Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
-
     oPyhexwatershed = hexwatershedcase(aConfig)
     fl_config_path = aConfig.get("sFilename_flowline_configuration", "")
     fl_input: Any = aConfig
@@ -801,23 +667,45 @@ def _instantiate_workflow(aConfig: dict[str, Any], load_external_basins: bool = 
     oPyflowline = flowlinecase(
         fl_input,
         iFlag_standalone_in=0,
+        iFlag_create_directory_in=0,
         sModel_in="pyflowline",
         sWorkspace_output_in=oPyhexwatershed.sWorkspace_output_pyflowline,
     )
 
-    mesh_case = getattr(oPyflowline, "pMesh_case", None)
-    if hasattr(oPyflowline, "dResolution_meter"):
-        oPyhexwatershed.dResolution_meter = oPyflowline.dResolution_meter
-    elif mesh_case is not None and isinstance(getattr(mesh_case, "config", None), dict):
-        oPyhexwatershed.dResolution_meter = mesh_case.config.get(
-            "dResolution_meter", oPyhexwatershed.dResolution_meter
-        )
     oPyhexwatershed.pPyFlowline = oPyflowline
+    effective = dict(aConfig)
+    if fl_input is not aConfig and isinstance(fl_input, dict):
+        effective["flowline_config"] = dict(fl_input)
+    mesh_case = getattr(oPyflowline, "pMesh_case", None)
+    if mesh_case is not None and isinstance(getattr(mesh_case, "config", None), dict):
+        effective["mesh_config"] = dict(mesh_case.config)
+    oPyhexwatershed._effective_config = effective
     oPyhexwatershed.aBasin.clear()
 
-    basins_data: list[dict[str, Any]] | None = None
-    if isinstance(aConfig.get("aBasin"), list) and len(aConfig["aBasin"]) > 0:
-        basins_data = aConfig["aBasin"]
+    if getattr(oPyflowline, "aBasin", None):
+        for i, pBasin_fl in enumerate(oPyflowline.aBasin):
+            sBasin = f"{i + 1:08d}"
+            dummy_basin = {
+                "lBasinID": getattr(pBasin_fl, "lBasinID", i + 1),
+                "lCellID_outlet": getattr(pBasin_fl, "lCellID_outlet", -1),
+                "dLongitude_outlet_degree": getattr(pBasin_fl, "dLongitude_outlet_degree", -9999.0),
+                "dLatitude_outlet_degree": getattr(pBasin_fl, "dLatitude_outlet_degree", -9999.0),
+                "dAccumulation_threshold": getattr(pBasin_fl, "dAccumulation_threshold", 100000.0),
+                "dBreach_threshold": getattr(pBasin_fl, "dBreach_threshold", 5.0),
+                "iFlag_endorheic": getattr(pBasin_fl, "iFlag_endorheic", 0),
+                "sWorkspace_output_basin": str(
+                    Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
+                ),
+            }
+            oPyhexwatershed.aBasin.append(pybasin(dummy_basin, iFlag_create_directory_in=0))
+    elif isinstance(aConfig.get("aBasin"), list) and len(aConfig["aBasin"]) > 0:
+        for i, b in enumerate(aConfig["aBasin"]):
+            sBasin = f"{i + 1:08d}"
+            dummy_basin = dict(b)
+            dummy_basin["sWorkspace_output_basin"] = str(
+                Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
+            )
+            oPyhexwatershed.aBasin.append(pybasin(dummy_basin, iFlag_create_directory_in=0))
     elif (
         load_external_basins
         and oPyhexwatershed.iFlag_flowline == 1
@@ -825,28 +713,22 @@ def _instantiate_workflow(aConfig: dict[str, Any], load_external_basins: bool = 
         and os.path.exists(oPyhexwatershed.sFilename_basins)
     ):
         raw_basins = BasinConfigManager.load_config(oPyhexwatershed.sFilename_basins)
-        if isinstance(raw_basins, list):
-            basins_data = raw_basins
-        elif isinstance(raw_basins, dict):
-            basins_data = [raw_basins]
-
-    if basins_data:
+        basins_data = [raw_basins] if isinstance(raw_basins, dict) else (raw_basins or [])
         n_outlets = oPyhexwatershed.nOutlet if oPyhexwatershed.nOutlet > 0 else len(basins_data)
-        n_basins = min(len(basins_data), n_outlets) if load_external_basins else len(basins_data)
-        for i in range(n_basins):
+        for i in range(min(len(basins_data), n_outlets)):
             sBasin = f"{i + 1:08d}"
             dummy_basin = dict(basins_data[i])
             dummy_basin["sWorkspace_output_basin"] = str(
                 Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / sBasin
             )
-            oPyhexwatershed.aBasin.append(pybasin(dummy_basin))
+            oPyhexwatershed.aBasin.append(pybasin(dummy_basin, iFlag_create_directory_in=0))
     else:
         dummy_basin = {
             "sWorkspace_output_basin": str(
                 Path(oPyhexwatershed.sWorkspace_output_hexwatershed) / f"{1:08d}"
             )
         }
-        oPyhexwatershed.aBasin.append(pybasin(dummy_basin))
+        oPyhexwatershed.aBasin.append(pybasin(dummy_basin, iFlag_create_directory_in=0))
 
     oPyflowline.nOutlet = len(oPyhexwatershed.aBasin)
     return oPyhexwatershed
@@ -857,15 +739,8 @@ def load_configuration(
     iCase_index_in: int | None = None,
     iFlag_stream_burning_topology_in: int | None = None,
     iFlag_elevation_profile_in: int | None = None,
-    iFlag_use_mesh_dem_in: int | None = None,
     iFlag_force_watershed_boundary_in: int | None = None,
-    iFlag_run_jigsaw_in: int | None = None,
-    iResolution_index_in: int | None = None,
-    dResolution_degree_in: float | None = None,
-    dResolution_meter_in: float | None = None,
     sDate_in: str | None = None,
-    sDggrid_type_in: str | None = None,
-    sMesh_type_in: str | None = None,
     sModel_in: str | None = None,
     sWorkspace_output_in: str | Path | None = None,
     **kwargs: Any,
@@ -895,24 +770,10 @@ def load_configuration(
         aConfig["iFlag_stream_burning_topology"] = int(iFlag_stream_burning_topology_in)
     if iFlag_elevation_profile_in is not None:
         aConfig["iFlag_elevation_profile"] = int(iFlag_elevation_profile_in)
-    if iFlag_use_mesh_dem_in is not None:
-        aConfig["iFlag_use_mesh_dem"] = int(iFlag_use_mesh_dem_in)
     if iFlag_force_watershed_boundary_in is not None:
         aConfig["iFlag_force_watershed_boundary"] = int(iFlag_force_watershed_boundary_in)
-    if iFlag_run_jigsaw_in is not None:
-        aConfig["iFlag_run_jigsaw"] = int(iFlag_run_jigsaw_in)
-    if iResolution_index_in is not None:
-        aConfig["iResolution_index"] = int(iResolution_index_in)
-    if dResolution_degree_in is not None:
-        aConfig["dResolution_degree"] = float(dResolution_degree_in)
-    if dResolution_meter_in is not None:
-        aConfig["dResolution_meter"] = float(dResolution_meter_in)
     if sDate_in is not None:
         aConfig["sDate"] = str(sDate_in)
-    if sDggrid_type_in is not None:
-        aConfig["sDggrid_type"] = str(sDggrid_type_in)
-    if sMesh_type_in is not None:
-        aConfig["sMesh_type"] = str(sMesh_type_in).lower()
     if sModel_in is not None:
         aConfig["sModel"] = str(sModel_in)
     if sWorkspace_output_in is not None:
@@ -920,23 +781,19 @@ def load_configuration(
 
     # General kwargs overrides (allowing modern parameter names)
     alias_map = {
-        "mesh_type": "sMesh_type",
         "case_index": "iCase_index",
         "date": "sDate",
-        "resolution_meter": "dResolution_meter",
-        "resolution": "dResolution_meter",
-        "resolution_degree": "dResolution_degree",
         "workspace_output": "sWorkspace_output",
         "workspace_input": "sWorkspace_input",
         "force_watershed_boundary": "iFlag_force_watershed_boundary",
-        "run_jigsaw": "iFlag_run_jigsaw",
-        "iFlag_run_jigsaw": "iFlag_run_jigsaw",
     }
     for k, v in kwargs.items():
         if v is not None:
             target_key = alias_map.get(k, k)
             if target_key.endswith("_in"):
                 target_key = target_key[:-3]
+            if target_key not in DEFAULT_HEXWATERSHED_CONFIG and target_key not in aConfig:
+                raise ValueError(f"Unknown override parameter: {k!r}")
             aConfig[target_key] = v
 
     aConfig["sFilename_model_configuration"] = str(resolved_path)
@@ -961,6 +818,8 @@ def create_workflow(
 
     for k, v in kwargs.items():
         if v is not None:
+            if k not in DEFAULT_HEXWATERSHED_CONFIG and k not in config:
+                raise ValueError(f"Unknown override parameter: {k!r}")
             config[k] = v
 
     return _instantiate_workflow(config, load_external_basins=False)
@@ -986,16 +845,6 @@ class BasinConfigManager:
         """Create a configuration dictionary for a basin with default values."""
         config = BasinConfigManager.get_default_config()
         config["lBasinID"] = int(basin_id)
-
-        sWorkspace_input = Path.cwd()
-        config["sFilename_dam"] = str(sWorkspace_input / config["sFilename_dam"])
-        config["sFilename_flowline_filter"] = str(
-            sWorkspace_input / config["sFilename_flowline_filter"]
-        )
-        config["sFilename_flowline_raw"] = str(sWorkspace_input / config["sFilename_flowline_raw"])
-        config["sFilename_flowline_topo"] = str(
-            sWorkspace_input / config["sFilename_flowline_topo"]
-        )
 
         sWorkspace_output = Path.cwd()
         basin_folder = f"{basin_id:08d}"
@@ -1029,7 +878,7 @@ class BasinConfigManager:
             )
             pBasin = pybasin(aConfig_basin, iFlag_create_directory_in=0)
             aBasin_out.append(pBasin)
-            basin_dicts.append(json.loads(pBasin.tojson()))
+            basin_dicts.append(aConfig_basin)
 
         _dump_config_file(basin_dicts, sFilename_basins_path)
 
@@ -1115,15 +964,13 @@ def create_basin_configuration(
 
 def create_configuration(
     filename: str | Path,
-    mesh_type: str = "hexagon",
     case_index: int = 1,
     date: str | None = None,
-    resolution_meter: float = 5000.0,
-    resolution_degree: float = 0.5,
     region_name: str = "susquehanna",
     workspace_input: str | Path | None = None,
     workspace_output: str | Path | None = None,
     n_outlets: int = 1,
+    flowline_config: str | Path | None = None,
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -1141,8 +988,10 @@ def create_configuration(
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if "use_mesh_dem" in kwargs and "iFlag_use_mesh_dem" not in kwargs:
-        kwargs["iFlag_use_mesh_dem"] = int(bool(kwargs.pop("use_mesh_dem")))
+    allowed_kwargs = set(DEFAULT_HEXWATERSHED_CONFIG) | {"hexwatershed_bin"}
+    unknown_kwargs = set(kwargs) - allowed_kwargs
+    if unknown_kwargs:
+        raise ValueError(f"Unknown configuration parameter(s): {', '.join(sorted(unknown_kwargs))}")
 
     sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
     create_basin_configuration(sFilename_basins, n_outlets)
@@ -1155,31 +1004,17 @@ def create_configuration(
         config_data: dict[str, Any] = {
             "workflow": {
                 "model": "pyhexwatershed",
-                "mesh_type": mesh_type.lower(),
                 "case_index": int(case_index),
                 "date": date_str,
                 "job": kwargs.get("sJob", "pyhexwatershed"),
+                "region": region_name,
             },
             "resolutions": {
-                "degree": float(resolution_degree),
-                "meter": float(resolution_meter),
                 "accumulation_threshold": float(kwargs.get("dAccumulation_threshold", 100000.0)),
-                "small_river": float(kwargs.get("dThreshold_small_river", 0.0)),
-            },
-            "region": {
-                "name": region_name,
-                "bbox": {
-                    "left": float(kwargs.get("dLongitude_left", -180.0)),
-                    "right": float(kwargs.get("dLongitude_right", 180.0)),
-                    "bottom": float(kwargs.get("dLatitude_bot", -90.0)),
-                    "top": float(kwargs.get("dLatitude_top", 90.0)),
-                },
+                "breach_threshold": float(kwargs.get("dBreach_threshold", 10.0)),
+                "missing_value_dem": float(kwargs.get("dMissing_value_dem", -9999.0)),
             },
             "flags": {
-                "create_mesh": bool(kwargs.get("iFlag_create_mesh", 1)),
-                "save_mesh": bool(kwargs.get("iFlag_save_mesh", 1)),
-                "simplification": bool(kwargs.get("iFlag_simplification", 1)),
-                "intersect": bool(kwargs.get("iFlag_intersect", 1)),
                 "flowline": bool(kwargs.get("iFlag_flowline", 1)),
                 "resample_method": int(kwargs.get("iFlag_resample_method", 2)),
                 "global": bool(kwargs.get("iFlag_global", 0)),
@@ -1187,23 +1022,18 @@ def create_configuration(
                 "elevation_profile": bool(kwargs.get("iFlag_elevation_profile", 0)),
                 "stream_burning_topology": bool(kwargs.get("iFlag_stream_burning_topology", 1)),
                 "save_elevation": bool(kwargs.get("iFlag_save_elevation", 1)),
-                "use_mesh_dem": bool(kwargs.get("iFlag_use_mesh_dem", 0)),
                 "force_watershed_boundary": bool(kwargs.get("iFlag_force_watershed_boundary", 0)),
-                "run_jigsaw": bool(kwargs.get("iFlag_run_jigsaw", 0)),
+                "endorheic_lake": bool(kwargs.get("iFlag_endorheic_lake", 0)),
             },
             "paths": {
                 "workspace_input": ws_in,
                 "workspace_output": ws_out,
                 "dem": str(kwargs.get("sFilename_dem", ws_in + "/dem_ext.tif")),
-                "spatial_reference": str(
-                    kwargs.get("sFilename_spatial_reference", ws_in + "/boundary_proj.shp")
-                ),
-                "mesh_netcdf": str(
-                    kwargs.get("sFilename_mesh_netcdf", ws_in + "/lnd_cull_mesh.nc")
-                ),
                 "basins": sFilename_basins,
             },
         }
+        if flowline_config is not None:
+            config_data["paths"]["flowline"] = str(flowline_config)
         if "hexwatershed_bin" in kwargs or "sFilename_hexwatershed_bin" in kwargs:
             bin_path = str(
                 kwargs.get("hexwatershed_bin") or kwargs.get("sFilename_hexwatershed_bin")
@@ -1216,13 +1046,12 @@ def create_configuration(
         config_data["sWorkspace_output"] = ws_out
         config_data["sFilename_model_configuration"] = str(dest_path)
         config_data["sFilename_basins"] = sFilename_basins
-        config_data["sMesh_type"] = mesh_type
         config_data["iCase_index"] = case_index
         config_data["sDate"] = date_str
-        config_data["dResolution_meter"] = resolution_meter
-        config_data["dResolution_degree"] = resolution_degree
         config_data["sRegion"] = region_name
         config_data["nOutlet"] = n_outlets
+        if flowline_config is not None:
+            config_data["sFilename_flowline_configuration"] = str(flowline_config)
         for k, v in kwargs.items():
             config_data[k] = v
         if "hexwatershed_bin" in kwargs:
