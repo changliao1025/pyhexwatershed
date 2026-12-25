@@ -193,8 +193,14 @@ def _clean_for_export(obj: Any) -> Any:
                 "pRTree_mesh",
                 "pRTree_flowline",
                 "pRTree_edge",
+                "pBoundary_wkt",
+                "pBoundary",
+                "pBoundary_polygon",
+                "pProjection_model",
+                "pProjection_reference",
                 "_effective_config",
             )
+            and not (k == "wkt" and isinstance(v, str) and len(v) > 200)
         }
     if isinstance(obj, list):
         return [_clean_for_export(v) for v in obj]
@@ -219,7 +225,7 @@ def _dump_config_file(data: Any, path: Path) -> None:
 
     cleaned = _clean_for_export(data)
     with path.open("w", encoding="utf-8") as f:
-        yaml.safe_dump(cleaned, f, sort_keys=False, default_flow_style=False)
+        yaml.safe_dump(cleaned, f, sort_keys=True, default_flow_style=False)
 
 
 def _dump_backend_json(data: Any, path: Path) -> None:

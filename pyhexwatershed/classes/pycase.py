@@ -165,6 +165,7 @@ class hexwatershedcase:
     sWorkspace_output_pyflowline = ""
     sWorkspace_output_hexwatershed = ""
     aBasin: list = []
+    _effective_config: dict | None = None
 
     iFlag_visual = iFlag_visual
     if iFlag_visual is not None:

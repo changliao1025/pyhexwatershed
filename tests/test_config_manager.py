@@ -498,9 +498,12 @@ paths:
             self.assertTrue(case.sFilename_elevation.endswith("mpas_elevation.geojson"))
             self.assertTrue(case.sFilename_flow_direction.endswith("mpas_flow_direction.geojson"))
 
-            # setup() creates directories and writes effective_config.yaml
+            # setup() creates directories and writes effective_config.yaml (excluding raw WKT)
             from unittest.mock import patch
 
+            case._effective_config["mesh_config"]["pBoundary_wkt"] = (
+                "POLYGON ((" + "0 0," * 500 + "0 0))"
+            )
             with patch.object(case.pPyFlowline, "pyflowline_setup", return_value=None):
                 case.setup()
             eff_path = Path(case.sWorkspace_output) / "effective_config.yaml"
@@ -508,6 +511,7 @@ paths:
             eff_data = _parse_config_file(eff_path)
             self.assertEqual(eff_data["iCase_index"], 2)
             self.assertIn("mesh_config", eff_data)
+            self.assertNotIn("pBoundary_wkt", eff_data["mesh_config"])
 
 
 if __name__ == "__main__":
