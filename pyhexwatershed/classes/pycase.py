@@ -734,6 +734,7 @@ class hexwatershedcase:
                             "sFilename_source_mesh": sFilename_mesh,
                             "aFilename_source_raster": [sFilename_dem_in],
                             "sField_unique_id": "cellid",
+                            "dMin_resample_resolution_meter": 100.0,
                         }
                     )
                     raw_extracted = pRaster.extract_raster_data()
